@@ -19,3 +19,4 @@
 - [x] 契约校验：`tests/test_contract.py`（PASS）
 - [x] `SPEC.md`、`STATUS.md`、`.gitignore`、`README.md`
 - [x] 队长确认合并到 `main`（2026-12-10，队长确认后合并至 main：骨架提交 b53931a + 占位图提交 2f5bb0f）
+- [x] Gate 0 审查通过（2026-12-10 12:00）：前端交叉审查 + 12 项契约复核全过；修了 8 项问题（presets 空目录过滤、契约脚本路径校验失效、depth_map_url 改可选、CORS + `/api` 代理、构建缓存文件、README 页数口径、JSON 格式化、App 舞台情绪同步），SPEC.md 与引擎契约未动；REVIEW-gate0.md 存本地工作区，不进仓库

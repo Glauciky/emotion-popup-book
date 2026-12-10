@@ -15,6 +15,10 @@ export default defineConfig({
     fs: {
       allow: [repoRoot],
     },
+    proxy: {
+      // 开发态将 /api 请求转发到本地 FastAPI（SPEC.md 第 5 节 Base URL）。
+      '/api': 'http://127.0.0.1:8000',
+    },
   },
   resolve: {
     alias: {

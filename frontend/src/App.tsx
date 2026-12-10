@@ -32,6 +32,10 @@ export default function App() {
     if (!stageRef.current) return;
     const engine = new PopUpBookEngine(stageRef.current, book);
     engine.loadBook(book);
+    const firstPage = book.pages[0];
+    if (firstPage) {
+      engine.setEmotionVA(firstPage.emotion_va.valence, firstPage.emotion_va.arousal);
+    }
     engineRef.current = engine;
     engine.start();
     return () => {
@@ -43,9 +47,16 @@ export default function App() {
 
   const goTo = (n: number) => {
     const clamped = Math.min(Math.max(n, 1), book.pages.length);
+    const targetPage = book.pages[clamped - 1];
     setPage(clamped);
-    // 同步通知引擎（Gate 0 为空壳，占位状态更新；Gate 1 触发真实翻页动画）。
+    // 同步通知引擎（Gate 0 为空壳，占位状态更新；Gate 1 触发真实翻页动画与情绪参数插值）。
     engineRef.current?.goToPage(clamped);
+    if (targetPage) {
+      engineRef.current?.setEmotionVA(
+        targetPage.emotion_va.valence,
+        targetPage.emotion_va.arousal,
+      );
+    }
   };
 
   return (
@@ -58,6 +69,7 @@ export default function App() {
       <div
         ref={stageRef}
         style={{
+          backgroundColor: current.palette.bg,
           border: `2px solid ${current.palette.accent}`,
           borderRadius: 12,
           height: 320,
