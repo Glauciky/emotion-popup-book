@@ -5,7 +5,7 @@
 
 | 关卡 | 负责人 | 本阶段核心任务 | 解锁下一关条件 | 状态 |
 |---|---|---|---|---|
-| Gate 0 框架就绪 | 总管 Muse（队长确认合并） | 一次性搭建前后端骨架、PopUpBookEngine 占位接口、1 套 Mock 绘本、SPEC.md 与 STATUS.md | main 分支前后端空壳可启动 | 搭建中 |
+| Gate 0 框架就绪 | 总管 Muse（队长确认合并） | 一次性搭建前后端骨架、PopUpBookEngine 占位接口、1 套 Mock 绘本、SPEC.md 与 STATUS.md | main 分支前后端空壳可启动 | ✅ 已完成（2026-12-10） |
 | Gate 1 四路并行 | 队长 + 队友 A / B / C | 队长做疗愈 UI；A 做图形学引擎；B 做后端 + 3 套离线预设 + 校验脚本；C 人工定 3 套疗愈故事与画风 | UI 完成、demo.html 特效达标、校验脚本全绿 | 未开始 |
 | Gate 2 视觉总装 | 队长（Antigravity）+ 总管 Muse | 队长合并全部分支并在浏览器视觉调优后冻结代码；总管扫描终版源码输出 docs/tech_notes.md | 全流程流畅且技术素材就绪 | 未开始 |
 | Gate 3 交付打包 | 队友 C + 全员 | C 用 DSH 轻润色文案，人工完成实验报告、PPT 与 Demo 视频录剪 | 演示视频 / 源码 / 实验文档三件套齐全，第 20 周前提交 | 未开始 |
@@ -18,4 +18,4 @@
 - [x] Mock 绘本：`assets/presets/mock_book/`（4 页 + 16 张占位图）
 - [x] 契约校验：`tests/test_contract.py`（PASS）
 - [x] `SPEC.md`、`STATUS.md`、`.gitignore`、`README.md`
-- [ ] 队长确认合并到 `main`
+- [x] 队长确认合并到 `main`（2026-12-10，队长确认后由总管直接推 main：骨架提交 b53931a + 占位图提交 2f5bb0f）
