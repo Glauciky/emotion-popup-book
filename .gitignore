@@ -17,6 +17,9 @@ venv/
 *.egg-info/
 .pytest_cache/
 
+# 运行期生成的绘本（POST /api/generate 产物，绝不进仓库）
+assets/generated/
+
 # 日志与系统文件
 *.log
 .DS_Store
