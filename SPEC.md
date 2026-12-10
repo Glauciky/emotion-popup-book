@@ -55,6 +55,12 @@
 - `palette.bg` / `palette.accent` 为 `#RRGGBB` 颜色；`emotion_va.valence` / `emotion_va.arousal` 取值 0–1。
 - 画风统一为水彩 / 剪纸绘本风；同一套绘本 3 层图画风一致。
 
+### 落盘态与接口响应态（Gate 1 方案 A，2026-12-10 队长拍板）
+
+- **磁盘落盘态**：`assets/presets/<preset_id>/book.json` 与 `assets/generated/<book_id>/book.json` 中的 `image_url`（必填）与 `depth_map_url`（可选）必须保持为相对 `book.json` 所在目录的 POSIX 相对路径（如 `layers/p1_bg.png`，禁止前导 `/`、反斜杠 `\` 或 `..` 越界），对应文件必须真实存在；`tests/test_contract.py` 只校验磁盘落盘态。
+- **API 响应态与引擎入参态**：通过 HTTP API 返回给前端的 `BookDef`（结构同本节 Schema）由后端统一负责，将 `image_url` 及非空 `depth_map_url` 改写为浏览器可直接请求的站内根相对 URL（格式见第 5 节）；原图层省略 `depth_map_url` 时返回保持省略。
+- **目录隔离**：离线预设固定存 `assets/presets/<preset_id>/`（入 Git）；`POST /api/generate` 产出的运行期绘本固定落盘至 `assets/generated/<book_id>/`（`.gitignore` 忽略，不入 Git，不混入 `GET /api/presets` 列表）。预设 ID 与生成 ID 仅允许 `[a-zA-Z0-9_-]+`。
+
 ## 4. PopUpBookEngine 方法签名
 
 文件：`frontend/src/graphics/PopUpBookEngine.ts`。签名与该文件逐字一致，替换实现时不得改动签名：
@@ -73,6 +79,12 @@ start(): void; stop(): void; dispose(): void;
 }
 ```
 
+### URL 消费契约与资源管理（Gate 1 方案 A）
+
+- 传入 `constructor(container, book)` 与 `loadBook(book)` 的 `BookDef` 中，所有 `image_url` 与（若存在的）`depth_map_url` 均已是可直接加载的有效 URL（如 `/api/assets/...`、Vite 解析 URL 等）。引擎直接传给 `THREE.TextureLoader` 加载，**严禁在引擎内硬编码路径前缀或按 `book.id` 拼接路径**；类与方法签名 100% 保持原样。
+- `depth_map_url` 省略或某张纹理加载失败时，引擎须安全降级（跳过深度位移或回退纯色占位），不得阻塞渲染循环；多次调用 `loadBook` 须防异步纹理乱序覆盖，并释放旧绘本的纹理、材质与几何体。
+- `demo.html` 独立验收：优先 `fetch('/api/presets/mock_book')`；后端未启动时降级用 Vite 本地解析 `assets/presets/mock_book/` 的相对路径为可访问 URL 后再构造引擎。
+
 Gate 1 实现要点（队友 A）：
 
 - 2.5D 景深视差：多层透明图层按 `z_depth` 空间排布，基于深度图的视差偏移 / 顶点位移 Shader，随鼠标移动产生平滑相机视差，做好边缘防拉伸 / 防撕裂处理。
@@ -83,6 +95,8 @@ Gate 1 实现要点（队友 A）：
 ## 5. API 契约
 
 Base URL（本地开发）：`http://127.0.0.1:8000`
+
+前端代码统一请求同源相对路径 `/api/...`（开发态由 `frontend/vite.config.ts` 的 `/api` 代理转发，生产态同源部署）。
 
 ### GET /api/health
 
@@ -106,6 +120,21 @@ Base URL（本地开发）：`http://127.0.0.1:8000`
 }
 ```
 
+### GET /api/presets/{preset_id}
+
+读取 `assets/presets/{preset_id}/book.json`，返回完整 `BookDef`，后端将每层 `image_url` / `depth_map_url` 改写为 `/api/assets/presets/{preset_id}/{relative_path}`（正斜杠、去 `./`）。
+
+- 成功：`200 OK`，响应结构同第 3 节 Schema（`image_url` / `depth_map_url` 已改写）。
+- `400`：`preset_id` 不符合 `^[a-zA-Z0-9_-]+$`（含路径穿越字符），`{"detail": "非法的预设 ID"}`。
+- `404`：预设目录或 `book.json` 不存在，`{"detail": "预设不存在: <preset_id>"}`。
+- `500`：`book.json` 损坏、缺关键字段或图层相对路径越界/文件缺失，`{"detail": "预设数据格式错误: <preset_id>"}`（不泄露服务器本机路径）。
+
+### 静态资源挂载
+
+- `GET /api/assets/presets/{preset_id}/{path}`：FastAPI `StaticFiles` 挂载至 `assets/presets/`。
+- `GET /api/assets/generated/{book_id}/{path}`：FastAPI `StaticFiles` 挂载至 `assets/generated/`（服务启动时确保目录存在）。
+- 命中返回 `200 OK`（正确 `Content-Type`，如 `image/png`）；文件不存在或越界返回 `404`。
+
 ### POST /api/generate
 
 Gate 0 返回 501；Gate 1 由队友 B 实现。
@@ -125,6 +154,12 @@ Gate 0 返回 501；Gate 1 由队友 B 实现。
 ```
 
 状态码 501。实现要求：经 `.env` 配置的云端 LLM API 输出情绪 VA 值与 4 页分镜，调文生图 API 生成插画并产出深度图与分层图；普通笔记本可运行，严禁依赖需高端独显的本地大模型。
+
+请求体 `emotion_text` 为必填非空字符串，去首尾空白后长度 1–500 字符。
+
+落盘与 URL 规则（Gate 1 方案 A）：调用云端 LLM API 与云端文生图 API 生成 4 页分镜、分层图与深度图（严禁本地高端独显大模型）；必须先将全部图片下载/处理落盘到 `assets/generated/{book_id}/layers/` 并写入相对路径版 `book.json`（严禁直接把第三方云端临时 URL 返回给前端），成功响应 `200 OK` 返回完整 `BookDef`，其中 `id` 为新生成的 `book_id`（如 `gen_<timestamp>_<rand>`），每层 `image_url` / `depth_map_url` 统一改写为 `/api/assets/generated/{book_id}/{relative_path}`。
+
+错误响应（Gate 1 接入后）：`422`（`emotion_text` 缺失、为空白或超长）；`503`（未配置云端 API Key，`{"detail": "未配置云端生成 API Key，请检查 backend/.env"}`）；`502` / `504`（云端调用失败、超时或无法解析为合法 4 页绘本，`{"detail": "云端生成服务调用失败: <简要原因>"}`，后端清理本次未完成的临时目录）。
 
 ## 6. Git 协作规则
 

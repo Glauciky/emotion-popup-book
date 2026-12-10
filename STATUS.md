@@ -10,6 +10,10 @@
 | Gate 2 视觉总装 | 队长（Antigravity）+ 总管 Muse | 队长合并全部分支并在浏览器视觉调优后冻结代码；总管扫描终版源码输出 docs/tech_notes.md | 全流程流畅且技术素材就绪 | 未开始 |
 | Gate 3 交付打包 | 队友 C + 全员 | C 用 DSH 轻润色文案，人工完成实验报告、PPT 与 Demo 视频录剪 | 演示视频 / 源码 / 实验文档三件套齐全，第 20 周前提交 | 未开始 |
 
+## Gate 1 前置决策
+
+- 预设 URL 方案 A 已定（2026-12-10，队长拍板）：磁盘 `book.json` 保持相对路径；后端新增 `GET /api/presets/{preset_id}` + StaticFiles 挂载 `/api/assets/presets` 与 `/api/assets/generated`，响应时统一改写为站内根相对 URL；生成绘本落盘 `assets/generated/`（已忽略）；引擎签名不动。已写入 `SPEC.md` 第 3、4、5 节。
+
 ## Gate 0 检查清单
 
 - [x] 前端骨架：React + Vite + TypeScript + Three.js，`npm run dev` 可启动
