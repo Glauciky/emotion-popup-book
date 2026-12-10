@@ -2,7 +2,7 @@
 
 计算机图形学 期末大作业（4 人小组，DDL：第 20 周）
 
-用户选一种情绪，系统生成一本 3–5 页的疗愈绘本并“演”出来：分层视差、
+用户选一种情绪，系统生成一本 4 页（共情 / 接纳 / 转化 / 希望）的疗愈绘本并“演”出来：分层视差、
 立体书翻页、情绪驱动的 GLSL Shader 与粒子氛围，配旁白与音乐。
 
 ## 目录结构
@@ -33,18 +33,31 @@ npm run dev
 ```
 
 打开 http://localhost:5173 ，可看到 Mock 绘本的占位渲染（Gate 0 为 2D 叠加展示，
-Three.js 真实渲染由队友 A 在 Gate 1 接入）。
+Three.js 真实渲染由队友 A 在 Gate 1 接入）。生产构建校验：
 
-后端：
+```bash
+cd frontend
+npm run build
+```
+
+后端（在**仓库根目录**执行，建议使用虚拟环境 `.venv`）：
 
 ```bash
 pip install -r backend/requirements.txt
-uvicorn backend.main:app --reload
+python -m uvicorn backend.main:app --reload
 ```
 
+- 默认监听 `http://127.0.0.1:8000`（Vite 开发态已将 `/api` 代理到该地址）
 - `GET /api/health` → `{"status": "ok"}`
 - `GET /api/presets` → 扫描 `assets/presets/` 返回可用预设列表
 - `POST /api/generate` → Gate 0 返回 501，Gate 1 由队友 B 实现
+- 环境变量：Gate 1 需要配置云端 API Key 时，复制 `backend/.env.example` 为本地 `backend/.env`（已被 `.gitignore` 排除，严禁提交）
+
+契约校验（在仓库根目录执行，仅依赖 Python 标准库）：
+
+```bash
+python tests/test_contract.py
+```
 
 ## 契约与进度
 
