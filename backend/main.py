@@ -1,78 +1,86 @@
-"""情绪疗愈 2.5D 动态立体绘本生成系统 —— 后端最小空壳（Gate 0）.
+"""在项目根目录运行 python -m uvicorn backend.main:app。"""
+import re
+from contextlib import asynccontextmanager
 
-轻量 FastAPI 服务，普通笔记本可运行。
-严禁引入需高端独显的本地大模型；生成能力在 Gate 1 由队友 B 接入云端 LLM / 生图 API。
-
-启动（在仓库根目录执行）：
-    pip install -r backend/requirements.txt
-    uvicorn backend.main:app --reload
-"""
-
-import json
-from pathlib import Path
-
+import requests
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from pydantic import Field
 
-app = FastAPI(title="emotion-popup-book backend")
-
-# 允许本地 Vite 前端开发服务器跨域访问后端接口。
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-    ],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-# 仓库根目录的 assets/presets/（backend/ 的上一级）。
-PRESETS_DIR = Path(__file__).resolve().parent.parent / "assets" / "presets"
+from . import cloud
+from .books import ASSETS, ID, Record, read_book
 
 
-@app.get("/api/health")
-def health() -> dict:
-    """健康检查。"""
-    return {"status": "ok"}
+class Input(Record):
+    emotion_text: str = Field(max_length=500)
 
 
-@app.get("/api/presets")
-def list_presets() -> dict:
-    """扫描 assets/presets/ 下的绘本目录，返回可用离线预设列表。
-
-    每个含 book.json 的子目录算一套预设；title / theme 读自 book.json，
-    读不到时回落为目录名。
-    """
-    presets = []
-    if PRESETS_DIR.is_dir():
-        for preset_dir in sorted(p for p in PRESETS_DIR.iterdir() if p.is_dir()):
-            book_json = preset_dir / "book.json"
-            if not book_json.is_file():
-                continue
-            title = preset_dir.name
-            theme = ""
-            try:
-                data = json.loads(book_json.read_text(encoding="utf-8"))
-                if isinstance(data, dict):
-                    title = data.get("title", title)
-                    theme = data.get("theme", "")
-            except (OSError, ValueError):
-                pass
-            presets.append({"id": preset_dir.name, "title": title, "theme": theme})
-    return {"presets": presets}
+class Assets(StaticFiles):
+    async def get_response(self, path, scope):
+        if ".." in re.split(r"[/\\]", scope["path"]) or "\\" in scope["path"]:
+            raise HTTPException(404)
+        return await super().get_response(path, scope)
 
 
-@app.post("/api/generate")
-def generate() -> dict:
-    """生成接口占位：Gate 1 由队友 B 实现，当前版本直接返回 501。
+def create_app(root=ASSETS):
+    presets = root / "presets"
+    generated = root / "generated"
 
-    Gate 1 实现要点（见 SPEC.md）：接收情绪文本，调用云端 LLM API 输出情绪
-    VA 值与 4 页疗愈分镜（共情-接纳-转化-希望），再调文生图 API 生成插画与
-    分层图 / 深度图。本函数绝不调用任何模型。
-    """
-    raise HTTPException(
-        status_code=501,
-        detail="Gate 1 实现：当前版本未接入任何模型",
-    )
+    @asynccontextmanager
+    async def lifespan(app):
+        generated.mkdir(exist_ok=True, parents=True)
+        yield
+
+    app = FastAPI(title="情绪绘本", lifespan=lifespan)
+    app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173",
+                       "http://127.0.0.1:5173"], allow_methods=["GET", "POST"], allow_headers=["*"])
+    for kind in ("presets", "generated"):
+        app.mount("/api/assets/" + kind, Assets(directory=root / kind, check_dir=False))
+
+    @app.get("/api/health")
+    def health():
+        return {"status": "ok"}
+
+    @app.get("/api/presets")
+    def index():
+        results = []
+        for folder in sorted(presets.iterdir()):
+            if folder.is_dir() and ID.fullmatch(folder.name):
+                try:
+                    data = read_book(folder, "presets")
+                except (ValueError, OSError, RuntimeError):
+                    continue
+                results.append({key: data[key] for key in ("id", "title", "theme")})
+        return {"presets": results}
+
+    @app.get("/api/presets/{preset_id:path}")
+    def detail(preset_id: str):
+        if not ID.fullmatch(preset_id):
+            raise HTTPException(400, "非法的预设 ID")
+        folder = presets / preset_id
+        if not (folder / "book.json").is_file():
+            raise HTTPException(404, f"预设不存在: {preset_id}")
+        try:
+            return read_book(folder, "presets")
+        except (ValueError, OSError, RuntimeError):
+            raise HTTPException(500, f"预设数据格式错误: {preset_id}") from None
+
+    @app.post("/api/generate")
+    def generate(body: Input):
+        config = cloud.settings()
+        if not all(config.get(k + "_API_KEY") for k in ("IMAGE", "LLM")):
+            raise HTTPException(503, "未配置云端生成 API Key，请检查 backend/.env")
+        try:
+            return cloud.generate(body.emotion_text, config, root)
+        except requests.Timeout:
+            raise HTTPException(504, "云端生成服务调用失败: 请求超时") from None
+        except requests.RequestException:
+            raise HTTPException(502, "云端生成服务调用失败: 网络或上游接口异常") from None
+        except (ValueError, KeyError, IndexError, TypeError, OSError, OverflowError):
+            raise HTTPException(502, "云端生成服务调用失败: 请检查模型配置、分镜或图片数据") from None
+
+    return app
+
+
+app = create_app()

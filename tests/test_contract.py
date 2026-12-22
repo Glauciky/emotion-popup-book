@@ -1,4 +1,4 @@
-"""最小契约校验（Gate 0，Python 标准库）。
+"""离线绘本契约校验（Python 标准库）。HTTP 接口另见 test_api.py。
 
 校验 assets/presets/ 下各预设（必须包含 mock_book）的 book.json 是否符合 SPEC.md
 第 3 节的绘本 JSON Schema：
@@ -47,8 +47,8 @@ def validate_relative_asset(
         errors.append(f"{label} 必须为非空相对路径，实际为 {rel!r}")
         return
     rel_path = Path(rel)
-    if rel_path.is_absolute():
-        errors.append(f"{label} 不能使用绝对路径：{rel!r}")
+    if rel_path.is_absolute() or ".." in rel.split("/") or any(c in rel for c in "\\:\0"):
+        errors.append(f"{label} 必须使用安全的 POSIX 相对路径：{rel!r}")
         return
     resolved_root = book_dir.resolve()
     resolved_target = (book_dir / rel_path).resolve()
@@ -67,6 +67,7 @@ def validate_relative_asset(
 def validate_book(book_json: Path, errors: list[str]) -> None:
     preset_id = book_json.parent.name
     prefix = f"[{preset_id}] "
+    check(bool(re.fullmatch(r"[a-zA-Z0-9_-]+", preset_id)), prefix + "非法 ID", errors)
 
     try:
         book = json.loads(book_json.read_text(encoding="utf-8"))
@@ -106,7 +107,7 @@ def validate_book(book_json: Path, errors: list[str]) -> None:
     )
     page_nums = [p.get("page") if isinstance(p, dict) else None for p in pages]
     check(
-        page_nums == [1, 2, 3, 4],
+        all(type(n) is int for n in page_nums) and page_nums == [1, 2, 3, 4],
         f"{prefix}page 编号应为 [1, 2, 3, 4]，实际为 {page_nums}",
         errors,
     )
@@ -214,8 +215,15 @@ def main() -> int:
         for p in PRESETS_DIR.iterdir()
         if p.is_dir() and (p / "book.json").is_file()
     )
+    for name in ("breath", "harbor", "sunshower"):
+        check((PRESETS_DIR / name / "book.json").is_file(), f"缺少离线包 {name}", errors)
     for book_json in preset_books:
         validate_book(book_json, errors)
+        if book_json.parent.name in ("breath", "harbor", "sunshower"):
+            for page in range(1, 5):
+                for kind in (*EXPECTED_LAYER_IDS, "depth"):
+                    file = book_json.parent / "layers" / f"p{page}_{kind}.png"
+                    check(file.is_file() and file.stat().st_size > 0, f"缺少有效图片 {file}", errors)
 
     if errors:
         print("FAIL")
