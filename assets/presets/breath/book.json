@@ -1,0 +1,139 @@
+{
+  "id": "breath",
+  "title": "山谷慢慢呼吸",
+  "theme": "焦虑舒缓",
+  "pages": [
+    {
+      "page": 1,
+      "stage": "共情",
+      "text": "小兔跑了好远，心口还咚咚地响。山那边，好像总有事在催它。",
+      "palette": {
+        "bg": "#47567C",
+        "accent": "#FFC178"
+      },
+      "emotion_va": {
+        "valence": 0.21,
+        "arousal": 0.85
+      },
+      "layers": [
+        {
+          "id": "bg",
+          "z_depth": 0.0,
+          "image_url": "layers/p1_bg.png",
+          "depth_map_url": "layers/p1_depth.png"
+        },
+        {
+          "id": "mg",
+          "z_depth": 0.5,
+          "image_url": "layers/p1_mg.png",
+          "depth_map_url": "layers/p1_depth.png"
+        },
+        {
+          "id": "fg",
+          "z_depth": 1.0,
+          "image_url": "layers/p1_fg.png",
+          "depth_map_url": "layers/p1_depth.png"
+        }
+      ]
+    },
+    {
+      "page": 2,
+      "stage": "接纳",
+      "text": "它在草坡上坐下。今天的路，走到这里也可以。",
+      "palette": {
+        "bg": "#7586A8",
+        "accent": "#FFC178"
+      },
+      "emotion_va": {
+        "valence": 0.38,
+        "arousal": 0.61
+      },
+      "layers": [
+        {
+          "id": "bg",
+          "z_depth": 0.0,
+          "image_url": "layers/p2_bg.png",
+          "depth_map_url": "layers/p2_depth.png"
+        },
+        {
+          "id": "mg",
+          "z_depth": 0.5,
+          "image_url": "layers/p2_mg.png",
+          "depth_map_url": "layers/p2_depth.png"
+        },
+        {
+          "id": "fg",
+          "z_depth": 1.0,
+          "image_url": "layers/p2_fg.png",
+          "depth_map_url": "layers/p2_depth.png"
+        }
+      ]
+    },
+    {
+      "page": 3,
+      "stage": "转化",
+      "text": "风吹过长草，草叶伏下，又抬起。小兔跟着它们，慢慢呼出一口气。",
+      "palette": {
+        "bg": "#E5AD95",
+        "accent": "#FFC178"
+      },
+      "emotion_va": {
+        "valence": 0.61,
+        "arousal": 0.39
+      },
+      "layers": [
+        {
+          "id": "bg",
+          "z_depth": 0.0,
+          "image_url": "layers/p3_bg.png",
+          "depth_map_url": "layers/p3_depth.png"
+        },
+        {
+          "id": "mg",
+          "z_depth": 0.5,
+          "image_url": "layers/p3_mg.png",
+          "depth_map_url": "layers/p3_depth.png"
+        },
+        {
+          "id": "fg",
+          "z_depth": 1.0,
+          "image_url": "layers/p3_fg.png",
+          "depth_map_url": "layers/p3_depth.png"
+        }
+      ]
+    },
+    {
+      "page": 4,
+      "stage": "希望",
+      "text": "远山还在老地方。小兔挑了一条开着小花的路，按自己的步子走。",
+      "palette": {
+        "bg": "#8CCEC4",
+        "accent": "#FFC178"
+      },
+      "emotion_va": {
+        "valence": 0.86,
+        "arousal": 0.32
+      },
+      "layers": [
+        {
+          "id": "bg",
+          "z_depth": 0.0,
+          "image_url": "layers/p4_bg.png",
+          "depth_map_url": "layers/p4_depth.png"
+        },
+        {
+          "id": "mg",
+          "z_depth": 0.5,
+          "image_url": "layers/p4_mg.png",
+          "depth_map_url": "layers/p4_depth.png"
+        },
+        {
+          "id": "fg",
+          "z_depth": 1.0,
+          "image_url": "layers/p4_fg.png",
+          "depth_map_url": "layers/p4_depth.png"
+        }
+      ]
+    }
+  ]
+}
