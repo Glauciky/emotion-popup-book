@@ -8,6 +8,7 @@ export const CURATED_PRESET_IDS: readonly PresetId[] = ['breath', 'harbor', 'sun
 
 const ASSET_GLOB_PREFIX = '../../../assets/presets/';
 
+// 静态打包所有预设图层，离线打开或后端未启动时也能直接加载。
 const presetLayerUrls = import.meta.glob<string>(
   '../../../assets/presets/*/layers/*.png',
   { eager: true, query: '?url', import: 'default' },
@@ -22,15 +23,15 @@ const RAW_BOOKS: Record<string, BookDef> = {
 
 const PRESET_COPY: Record<PresetId, { tagline: string; leadQuote: string }> = {
   breath: {
-    tagline: '放慢心口咚咚的节奏，和风中的长草一起缓缓呼气。',
+    tagline: '放慢心口咚咚的节奏，跟着风里的长草缓缓呼气。',
     leadQuote: '“远山还在老地方。小兔挑了一条开着小花的路，按自己的步子走。”',
   },
   harbor: {
-    tagline: '在蓝得很深的夜海里，总有一盏温暖的灯先为你留着。',
+    tagline: '在蓝得很深的夜海里，远处还留着一盏亮着的灯。',
     leadQuote: '“远处的灯塔眨了一下眼睛。小船也把自己的小灯点亮了。”',
   },
   sunshower: {
-    tagline: '先躲进伞下听一会儿雨点敲鼓，花朵终会重新抬起头。',
+    tagline: '先在伞下听一会儿雨点敲鼓，等水洼里露出一角蓝天。',
     leadQuote: '“滴答，滴答。鼓声渐渐稀了，水洼里露出一角蓝天。”',
   },
 };
@@ -135,21 +136,21 @@ export function matchOfflinePreset(
   const text = emotionText.trim();
 
   if (text && BREATH_KEYWORDS.test(text)) {
-    return { id: 'breath', reason: '契合舒缓紧绷与焦虑的节奏' };
+    return { id: 'breath', reason: '偏重紧绷与焦虑，适合先放慢呼吸' };
   }
   if (text && HARBOR_KEYWORDS.test(text)) {
-    return { id: 'harbor', reason: '契合安静独处与被陪伴的心境' };
+    return { id: 'harbor', reason: '安静独处时，适合留一盏暖灯陪着' };
   }
   if (text && SUNSHOWER_KEYWORDS.test(text)) {
-    return { id: 'sunshower', reason: '契合雨后放晴、温柔抚慰的氛围' };
+    return { id: 'sunshower', reason: '雨天或低落的时候，慢慢等云散开' };
   }
 
   if (arousal >= 0.58 && valence < 0.6) {
-    return { id: 'breath', reason: '当前唤醒度偏高，适合先放慢呼吸' };
+    return { id: 'breath', reason: '唤醒度偏高，先放慢一点节奏' };
   }
   if (arousal < 0.45 && valence < 0.6) {
-    return { id: 'harbor', reason: '当前情绪偏安静低沉，适合灯火陪伴' };
+    return { id: 'harbor', reason: '情绪偏低沉安静，适合灯火陪伴' };
   }
 
-  return { id: 'sunshower', reason: '适合在温暖柔光中慢慢过渡心情' };
+  return { id: 'sunshower', reason: '在柔和光影里慢慢平复心情' };
 }

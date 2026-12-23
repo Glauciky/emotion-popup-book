@@ -56,11 +56,11 @@ class ErrorBoundary extends Component<
   }
 
   static getDerivedStateFromError(error: Error) {
-    return { hasError: true, message: error.message || '渲染过程中出现意外状况' };
+    return { hasError: true, message: error.message || '页面渲染时出错' };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error('应用界面异常:', error, info);
+    console.error('页面异常:', error, info);
   }
 
   render() {
@@ -68,7 +68,7 @@ class ErrorBoundary extends Component<
       return (
         <div className="error-boundary" role="alert">
           <h1>纸页暂时合上了</h1>
-          <p>{this.state.message}。点击下方按钮可以重新展开首页。</p>
+          <p>{this.state.message}，点击下方按钮回到首页。</p>
           <button
             type="button"
             className="btn btn--primary"
@@ -130,6 +130,7 @@ function AppContent() {
 
   const sessionRef = useRef<ActiveBookSession | null>(null);
   sessionRef.current = session;
+  // 跳过程序主动写 hash 时的重复拉取（尤其是生成书 gen_xxx 不在预设目录里）。
   const suppressHashBookRef = useRef<string | null>(null);
 
   const navigateHash = useCallback((nextView: RouteView, bookId?: string) => {
@@ -145,12 +146,11 @@ function AppContent() {
       setLoadingPresetId(presetId);
       try {
         const result = await fetchPresetBook(presetId);
-        const nextSession: ActiveBookSession = {
+        setSession({
           book: result.book,
           source: result.source,
           notice: result.notice,
-        };
-        setSession(nextSession);
+        });
         setReaderPalette(result.book.pages[0]?.palette ?? { bg: '#dce9f2', accent: '#c27a4e' });
         if (options?.syncHash !== false) {
           suppressHashBookRef.current = result.book.id;
@@ -163,7 +163,7 @@ function AppContent() {
         setSession({
           book: fallback,
           source: 'offline-fallback',
-          notice: '当前处于离线模式，已使用内置典藏资源为你展开绘本。',
+          notice: '当前未连上后端服务，已打开本地典藏版本。',
         });
         setReaderPalette(fallback.pages[0]?.palette ?? { bg: '#dce9f2', accent: '#c27a4e' });
         setView('reader');
@@ -192,7 +192,6 @@ function AppContent() {
     [navigateHash],
   );
 
-  // Initial health & presets bootstrap.
   useEffect(() => {
     let active = true;
     void Promise.all([checkHealth(), fetchPresets()]).then(([online, presetResult]) => {
@@ -206,9 +205,8 @@ function AppContent() {
     };
   }, []);
 
+  // 支持直接从 #/read/<id> 刷新进入。
   const bootstrappedReaderRef = useRef(false);
-
-  // Load book automatically if entering directly via #/read/<id>.
   useEffect(() => {
     if (bootstrappedReaderRef.current) return;
     bootstrappedReaderRef.current = true;
@@ -218,7 +216,6 @@ function AppContent() {
     }
   }, [openPreset]);
 
-  // Keep view synced with browser hash changes.
   useEffect(() => {
     const onHashChange = () => {
       const parsed = parseHashRoute(window.location.hash);
@@ -348,19 +345,15 @@ function AppContent() {
           ) : (
             <section className="error-boundary" aria-live="polite">
               <h1>正在展开绘本…</h1>
-              <p>请稍候，正在准备三层纸艺插画与深度图资源。</p>
+              <p>正在加载纸层插画与深度图，请稍等片刻。</p>
             </section>
           ))}
       </main>
 
       <footer className="site-footer">
         <div className="site-footer__inner">
-          <span>纸间光景 · 2.5D 分层景深视差与情绪着色立体绘本</span>
-          <span>
-            {presetsFromApi
-              ? '支持云端生成接口与离线典藏无缝切换'
-              : '当前可完整离线阅读三套精选典藏绘本'}
-          </span>
+          <span>纸间光景 · 2.5D 动态立体绘本</span>
+          <span>计算机图形学课程项目 · 支持离线典藏与云端接口</span>
         </div>
       </footer>
     </div>

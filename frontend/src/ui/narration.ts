@@ -76,7 +76,7 @@ export class NarrationController {
     try {
       synth.cancel();
     } catch {
-      // Ignore speech cancellation errors
+      // 无语音引擎或取消失败时保持静默。
     }
   }
 

@@ -3,6 +3,15 @@ import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import { PopUpBookEngine } from '../graphics/PopUpBookEngine';
 import type { BookDef } from './types';
 
+export interface StageMetrics {
+  fps: number;
+  frameMs: number;
+  frameHistory: number[];
+  canvasWidth: number;
+  canvasHeight: number;
+  dpr: number;
+}
+
 export interface BookStageProps {
   book: BookDef;
   page: number;
@@ -12,7 +21,8 @@ export interface BookStageProps {
   measureFps?: boolean;
   showFullscreenButton?: boolean;
   stageRef?: RefObject<HTMLDivElement | null>;
-  onFpsSample?: (fps: number, frameMs: number) => void;
+  onMetricsSample?: (metrics: StageMetrics) => void;
+  onPointerOffset?: (offset: { x: number; y: number }) => void;
   onWebGLFallbackChange?: (isFallback: boolean) => void;
   onPrevPage?: () => void;
   onNextPage?: () => void;
@@ -39,7 +49,8 @@ export function BookStage({
   measureFps = false,
   showFullscreenButton = false,
   stageRef,
-  onFpsSample,
+  onMetricsSample,
+  onPointerOffset,
   onWebGLFallbackChange,
   onPrevPage,
   onNextPage,
@@ -55,6 +66,7 @@ export function BookStage({
   const latestVARef = useRef({ valence, arousal });
   const latestPausedRef = useRef<boolean>(paused);
   const swipeRef = useRef<{ pointerId: number; startX: number; startY: number } | null>(null);
+  const lastPointerEmitRef = useRef<number>(0);
 
   const [webglFallback, setWebglFallback] = useState(false);
   const [hintDismissed, setHintDismissed] = useState(false);
@@ -73,7 +85,15 @@ export function BookStage({
     onWebGLFallbackChange?.(webglFallback);
   }, [onWebGLFallbackChange, webglFallback]);
 
-  // Mount PopUpBookEngine once (constructor internally calls loadBook).
+  // 提示条在 3.5s 后自动淡出，避免一直压在插画左下角。
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setHintDismissed(true);
+    }, 3500);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  // 挂载时只构造一次引擎（构造函数内部已调用 loadBook）。
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
@@ -121,7 +141,7 @@ export function BookStage({
     };
   }, []);
 
-  // Sync book, page, and VA without rebuilding the WebGL context.
+  // 换书和翻页复用同一个 WebGL 上下文。
   useEffect(() => {
     const engine = engineRef.current;
     if (!engine) return;
@@ -135,45 +155,49 @@ export function BookStage({
       engine.goToPage(page);
       loadedPageRef.current = page;
     }
-    // Re-apply VA after loadBook/goToPage because both reset target VA to page defaults.
+    // loadBook 和 goToPage 都会把目标 VA 重置为本页默认值，所以这里必须在后面重新下发。
     engine.setEmotionVA(valence, arousal);
   }, [book, page, valence, arousal]);
 
-  // Sync pause/resume state.
   useEffect(() => {
     const engine = engineRef.current;
     if (!engine) return;
-    if (paused) {
-      engine.stop();
-    } else {
-      engine.start();
-    }
+    if (paused) engine.stop();
+    else engine.start();
   }, [paused]);
 
-  // Lightweight moving-average FPS sampler enabled only when inspector panel is open.
+  // 仅在参数透视面板展开时采样最近 48 帧耗时与画布像素尺寸。
   useEffect(() => {
-    if (!measureFps || paused || webglFallback || !onFpsSample) return;
+    if (!measureFps || paused || webglFallback || !onMetricsSample) return;
 
     let rafId = 0;
     let lastTime = 0;
     let lastEmit = 0;
     const samples: number[] = [];
-    const maxSamples = 24;
+    const maxSamples = 48;
 
     const sample = (now: number) => {
       if (lastTime > 0) {
         const delta = now - lastTime;
-        if (delta > 0 && delta < 500) {
-          samples.push(delta);
+        if (delta > 0 && delta < 600) {
+          samples.push(Number(delta.toFixed(1)));
           if (samples.length > maxSamples) samples.shift();
         }
       }
       lastTime = now;
 
-      if (samples.length > 0 && now - lastEmit >= 450) {
+      if (samples.length > 0 && now - lastEmit >= 420) {
         const avgMs = samples.reduce((sum, item) => sum + item, 0) / samples.length;
         const fps = avgMs > 0 ? Math.min(120, Math.round(1000 / avgMs)) : 0;
-        onFpsSample(fps, Number(avgMs.toFixed(1)));
+        const canvas = mountRef.current?.querySelector('canvas');
+        onMetricsSample({
+          fps,
+          frameMs: Number(avgMs.toFixed(1)),
+          frameHistory: samples.slice(),
+          canvasWidth: canvas?.width ?? 0,
+          canvasHeight: canvas?.height ?? 0,
+          dpr: Number(Math.min(window.devicePixelRatio || 1, 2).toFixed(2)),
+        });
         lastEmit = now;
       }
       rafId = requestAnimationFrame(sample);
@@ -181,7 +205,7 @@ export function BookStage({
 
     rafId = requestAnimationFrame(sample);
     return () => cancelAnimationFrame(rafId);
-  }, [measureFps, onFpsSample, paused, webglFallback]);
+  }, [measureFps, onMetricsSample, paused, webglFallback]);
 
   useEffect(() => {
     const onFsChange = () => {
@@ -207,18 +231,30 @@ export function BookStage({
   };
 
   const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    dismissHint();
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    const x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    const y = ((event.clientY - rect.top) / rect.height) * 2 - 1;
+
     if (webglFallback) {
-      const rect = event.currentTarget.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        const x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-        const y = ((event.clientY - rect.top) / rect.height) * 2 - 1;
-        setFallbackOffset({ x, y });
+      setFallbackOffset({ x, y });
+    }
+    if (measureFps && onPointerOffset) {
+      const now = performance.now();
+      if (now - lastPointerEmitRef.current >= 65) {
+        lastPointerEmitRef.current = now;
+        onPointerOffset({ x, y });
       }
     }
   };
 
   const handlePointerLeave = () => {
     if (webglFallback) setFallbackOffset({ x: 0, y: 0 });
+    if (measureFps && onPointerOffset) {
+      onPointerOffset({ x: 0, y: 0 });
+    }
   };
 
   const handlePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -234,10 +270,6 @@ export function BookStage({
     }
   };
 
-  const handlePointerCancel = () => {
-    swipeRef.current = null;
-  };
-
   const toggleFullscreen = async () => {
     const el = resolvedStageRef.current;
     if (!el || typeof el.requestFullscreen !== 'function') return;
@@ -248,7 +280,7 @@ export function BookStage({
         await el.requestFullscreen();
       }
     } catch {
-      // Ignore fullscreen rejection in restricted browsing contexts.
+      // 某些无头或受限环境会拒绝全屏请求。
     }
   };
 
@@ -269,7 +301,9 @@ export function BookStage({
         onPointerMove={handlePointerMove}
         onPointerLeave={handlePointerLeave}
         onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerCancel}
+        onPointerCancel={() => {
+          swipeRef.current = null;
+        }}
       >
         <div
           ref={mountRef}
@@ -278,7 +312,7 @@ export function BookStage({
         />
 
         {webglFallback && currentPage && (
-          <div className="book-stage__fallback" aria-label="CSS 多层 2.5D 视差降级舞台">
+          <div className="book-stage__fallback" aria-label="CSS 多层视差降级舞台">
             {currentPage.layers.map((layer) => {
               const shift = (layer.z_depth - 0.35) * 14;
               return (
@@ -309,14 +343,14 @@ export function BookStage({
           </div>
         )}
 
-        {(showFullscreenButton || isFullscreen) && (
+        {(showFullscreenButton || isFullscreen) && !isFullscreen && (
           <button
             type="button"
             className="book-stage__fullscreen"
             onClick={() => void toggleFullscreen()}
-            aria-label={isFullscreen ? '退出全屏' : '全屏欣赏'}
+            aria-label="全屏欣赏"
           >
-            {isFullscreen ? '退出全屏' : '全屏'}
+            全屏
           </button>
         )}
 
@@ -349,6 +383,43 @@ export function BookStage({
           </div>
         )}
       </div>
+
+      {/* 全屏模式下由样式控制显示的底部放映条 */}
+      {currentPage && (
+        <div className="book-stage__fs-hud" role="toolbar" aria-label="全屏放映控制栏">
+          <div className="book-stage__fs-caption">
+            <small>
+              第 {page} / {book.pages.length} 页 · {currentPage.stage}
+            </small>
+            <span>{currentPage.text}</span>
+          </div>
+          <div className="book-stage__fs-controls">
+            <button
+              type="button"
+              className="btn btn--secondary btn--sm"
+              disabled={page <= 1}
+              onClick={onPrevPage}
+            >
+              上一页
+            </button>
+            <button
+              type="button"
+              className="btn btn--secondary btn--sm"
+              disabled={page >= book.pages.length}
+              onClick={onNextPage}
+            >
+              下一页
+            </button>
+            <button
+              type="button"
+              className="btn btn--secondary btn--sm"
+              onClick={() => void toggleFullscreen()}
+            >
+              退出全屏
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

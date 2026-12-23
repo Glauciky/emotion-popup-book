@@ -1,8 +1,8 @@
 const clamp01 = (value: number): number =>
   Number.isFinite(value) ? Math.min(Math.max(value, 0), 1) : 0.5;
 
-const MINOR_CHORD_FREQS = [146.83, 220.0, 261.63, 329.63]; // Dm9 / Am7 colour
-const MAJOR_CHORD_FREQS = [130.81, 196.0, 246.94, 293.66]; // Cmaj9 colour
+const MINOR_CHORD_FREQS = [146.83, 220.0, 261.63, 329.63]; // Dm9 / Am7
+const MAJOR_CHORD_FREQS = [130.81, 196.0, 246.94, 293.66]; // Cmaj9
 const MINOR_SCALE = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25];
 const LYDIAN_SCALE = [261.63, 293.66, 329.63, 369.99, 392.0, 493.88, 523.25, 587.33];
 
@@ -22,6 +22,7 @@ function getAudioContextConstructor(): AudioContextConstructor | null {
   }
 }
 
+// Paul Kellet 近似粉红噪声，用来做细雨、微风和卡纸摩擦底噪。
 function createPinkNoiseBuffer(ctx: AudioContext, durationSec = 4): AudioBuffer {
   const length = Math.floor(ctx.sampleRate * durationSec);
   const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
@@ -54,6 +55,7 @@ function createPinkNoiseBuffer(ctx: AudioContext, durationSec = 4): AudioBuffer 
 
 export class HealingAudioEngine {
   private ctx: AudioContext | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
   private masterGain: GainNode | null = null;
   private rainGain: GainNode | null = null;
   private breezeGain: GainNode | null = null;
@@ -86,7 +88,7 @@ export class HealingAudioEngine {
       masterGain.gain.value = 0.0001;
       masterGain.connect(ctx.destination);
 
-      // Soft stereo ambient delay tail for music-box chimes and warm pads
+      // 给钟琴加一段轻反馈延迟，听起来不那么干。
       const chimeBus = ctx.createGain();
       chimeBus.gain.value = 0.55;
       const delay = ctx.createDelay(1.0);
@@ -107,7 +109,6 @@ export class HealingAudioEngine {
       delayFilter.connect(wet);
       wet.connect(masterGain);
 
-      // Looping pink noise feeding both rain and warm breeze layers
       const noiseBuffer = createPinkNoiseBuffer(ctx, 4);
       const noiseSource = ctx.createBufferSource();
       noiseSource.buffer = noiseBuffer;
@@ -146,7 +147,7 @@ export class HealingAudioEngine {
       breezeGain.connect(masterGain);
       noiseSource.start();
 
-      // Dual warm chord pads crossfaded by emotional valence
+      // 两组和弦按效价交叉淡化，避免音高跳变。
       const padFilter = ctx.createBiquadFilter();
       padFilter.type = 'lowpass';
       padFilter.frequency.value = 680;
@@ -188,6 +189,7 @@ export class HealingAudioEngine {
       });
 
       this.ctx = ctx;
+      this.noiseBuffer = noiseBuffer;
       this.masterGain = masterGain;
       this.rainGain = rainGain;
       this.breezeGain = breezeGain;
@@ -212,12 +214,10 @@ export class HealingAudioEngine {
       const v = this.valence;
       const a = this.arousal;
 
-      // Low valence brings gentle rain; high valence clears into soft breeze
       const rainTarget = Math.max(0.012, (1 - v) * (0.26 + a * 0.12));
       const breezeTarget = 0.06 + v * 0.18 + a * 0.04;
       const breezeCutoff = 260 + v * 340 + a * 180;
 
-      // Crossfade minor/sus2 pad toward bright Cmaj9 pad
       const minorWeight = Math.cos(v * Math.PI * 0.5);
       const majorWeight = Math.sin(v * Math.PI * 0.5);
       const padCutoff = 480 + v * 520 + a * 260;
@@ -229,7 +229,7 @@ export class HealingAudioEngine {
       this.majorPadGain?.gain.setTargetAtTime(0.03 + majorWeight * 0.24, now, timeConstant);
       this.padFilter?.frequency.setTargetAtTime(padCutoff, now, timeConstant);
     } catch {
-      // Ignore Web Audio scheduling errors in restricted environments
+      // 部分受限环境会拒绝参数调度，直接跳过。
     }
   }
 
@@ -272,7 +272,7 @@ export class HealingAudioEngine {
       osc.stop(now + 2.5);
       overtone.stop(now + 2.5);
     } catch {
-      // Swallow transient audio errors
+      // 忽略单次发声异常。
     }
   }
 
@@ -282,7 +282,6 @@ export class HealingAudioEngine {
       window.clearTimeout(this.chimeTimer);
     }
 
-    // Arousal controls chime density: low arousal is spacious, higher arousal flows gently
     const baseMs = 3100 - this.arousal * 1950;
     const jitterMs = Math.random() * (1300 - this.arousal * 450);
     const delayMs = Math.max(850, baseMs + jitterMs);
@@ -293,6 +292,42 @@ export class HealingAudioEngine {
       this.playChime();
       this.scheduleNextChime();
     }, delayMs);
+  }
+
+  // 用约 260ms 的扫频带通粉红噪声模拟厚卡纸翻页沙沙声。
+  playPageTurnSound(): void {
+    const ctx = this.ctx;
+    const buffer = this.noiseBuffer;
+    if (!ctx || !buffer || this.disposed || ctx.state !== 'running') return;
+
+    try {
+      const now = ctx.currentTime;
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.Q.setValueAtTime(1.1, now);
+      filter.frequency.setValueAtTime(900, now);
+      filter.frequency.exponentialRampToValueAtTime(2300, now + 0.11);
+      filter.frequency.exponentialRampToValueAtTime(750, now + 0.26);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, now);
+      env.gain.linearRampToValueAtTime(0.11, now + 0.055);
+      env.gain.linearRampToValueAtTime(0.06, now + 0.15);
+      env.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+
+      source.connect(filter);
+      filter.connect(env);
+      env.connect(ctx.destination);
+
+      const maxOffset = Math.max(0, buffer.duration - 0.32);
+      const offset = maxOffset > 0 ? Math.random() * maxOffset : 0;
+      source.start(now, offset, 0.29);
+    } catch {
+      // 未激活或已释放上下文时静默忽略。
+    }
   }
 
   async start(valence: number, arousal: number): Promise<void> {
@@ -323,7 +358,6 @@ export class HealingAudioEngine {
       const gainParam = this.masterGain.gain;
       gainParam.cancelScheduledValues(now);
       gainParam.setValueAtTime(Math.max(0.0001, gainParam.value), now);
-      // 0.8s smooth fade-in to avoid clicks
       gainParam.linearRampToValueAtTime(0.24, now + 0.8);
 
       this.playChime();
@@ -350,7 +384,6 @@ export class HealingAudioEngine {
       const gainParam = this.masterGain.gain;
       gainParam.cancelScheduledValues(now);
       gainParam.setValueAtTime(Math.max(0.0001, gainParam.value), now);
-      // 0.4s smooth fade-out to prevent pop artifacts
       gainParam.linearRampToValueAtTime(0.0001, now + 0.4);
 
       if (this.suspendTimer !== null) {
@@ -360,11 +393,11 @@ export class HealingAudioEngine {
         this.suspendTimer = null;
         if (this.generation !== stopGen || this.disposed || !this.ctx) return;
         this.ctx.suspend().catch(() => {
-          // Ignore suspend failures
+          // 忽略挂起异常。
         });
       }, 450);
     } catch {
-      // Ignore stop errors
+      // 忽略停止异常。
     }
   }
 
@@ -398,25 +431,26 @@ export class HealingAudioEngine {
     try {
       this.noiseSource?.stop();
     } catch {
-      // Ignore already stopped source
+      // 已停止则跳过。
     }
     for (const osc of this.oscillators) {
       try {
         osc.stop();
         osc.disconnect();
       } catch {
-        // Ignore already stopped oscillator
+        // 已停止则跳过。
       }
     }
     this.oscillators = [];
 
     if (this.ctx) {
       this.ctx.close().catch(() => {
-        // Ignore close errors
+        // 忽略关闭异常。
       });
     }
 
     this.ctx = null;
+    this.noiseBuffer = null;
     this.masterGain = null;
     this.rainGain = null;
     this.breezeGain = null;

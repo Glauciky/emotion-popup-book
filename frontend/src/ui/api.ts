@@ -140,21 +140,21 @@ export async function fetchPresetBook(
       return {
         book: getOfflineBook(presetId),
         source: 'offline-fallback',
-        notice: '服务端返回的数据格式不完整，已为你切换至内置典藏绘本。',
+        notice: '后端返回的绘本数据不完整，已改用本地预设资源。',
       };
     }
 
     const fallbackBook = getOfflineBook(presetId);
     const notice =
       response.status === 404 || response.status === 400
-        ? `未在服务端找到“${presetId}”，已为你打开内置典藏《${fallbackBook.title}》。`
-        : '当前服务暂时无法读取该绘本，已为你切换至内置典藏版本。';
+        ? `后端未找到“${presetId}”，已打开本地预设《${fallbackBook.title}》。`
+        : '暂时没读到后端预设，已改用本地版本打开。';
     return { book: fallbackBook, source: 'offline-fallback', notice };
   } catch {
     return {
       book: getOfflineBook(presetId),
       source: 'offline-fallback',
-      notice: '当前处于离线模式，已使用内置典藏资源为你展开绘本。',
+      notice: '当前是离线模式，正在使用本地内置的绘本资源。',
     };
   } finally {
     cleanup();
@@ -181,12 +181,13 @@ export async function generateBookOrFallback(
     return {
       book: fallback.book,
       source: 'offline-fallback',
-      notice: `尚未输入文字，已先为你打开契合当前氛围的《${fallback.book.title}》（${matched.reason}）。`,
+      notice: `还没有写下文字，先按当前情绪坐标打开《${fallback.book.title}》（${matched.reason}）。`,
       initialVA: safeVA,
     };
   }
 
   const requestText = trimmed.slice(0, 500);
+  // 云端生成故事和分层插画耗时较长，超时放宽到 90s。
   const { signal, cleanup } = createTimeoutController(90000);
   try {
     const response = await fetch('/api/generate', {
@@ -213,23 +214,23 @@ export async function generateBookOrFallback(
       return {
         book: fallback.book,
         source: 'offline-fallback',
-        notice: `云端生成接口返回的绘本结构不完整，已为你先打开《${fallback.book.title}》（${matched.reason}）。`,
+        notice: `云端接口返回的数据不完整，已先打开离线绘本《${fallback.book.title}》（${matched.reason}）。`,
         initialVA: safeVA,
       };
     }
 
     const matched = matchOfflinePreset(requestText, safeVA.valence, safeVA.arousal);
     const fallback = await fetchPresetBook(matched.id);
-    let notice = `当前无法完成云端生成，已为你匹配内置典藏《${fallback.book.title}》（${matched.reason}）。`;
+    let notice = `云端生成暂时不可用，已为你打开离线绘本《${fallback.book.title}》（${matched.reason}）。`;
 
     if (response.status === 503) {
-      notice = `云端故事与插画生成服务暂未配置密钥，已为你匹配内置典藏《${fallback.book.title}》（${matched.reason}）。`;
+      notice = `当前未配置云端生成密钥，已为你打开贴近心境的离线绘本《${fallback.book.title}》（${matched.reason}）。`;
     } else if (response.status === 501) {
-      notice = `当前服务尚未启用云端故事与插画生成服务，已为你匹配内置典藏《${fallback.book.title}》（${matched.reason}）。`;
+      notice = `当前后端还没有开启云端生成接口，已为你打开离线绘本《${fallback.book.title}》（${matched.reason}）。`;
     } else if (response.status === 502 || response.status === 504) {
-      notice = `云端生成接口暂时响应超时或异常，已为你先打开《${fallback.book.title}》（${matched.reason}）。`;
+      notice = `云端生成接口超时或返回异常，先为你打开离线绘本《${fallback.book.title}》（${matched.reason}）。`;
     } else if (response.status === 422) {
-      notice = `输入内容未能通过云端生成接口校验（需 1–500 字），已为你匹配《${fallback.book.title}》（${matched.reason}）。`;
+      notice = `输入文字未通过后端校验（需要 1–500 字），先为你打开离线绘本《${fallback.book.title}》（${matched.reason}）。`;
     }
 
     return {
@@ -244,7 +245,7 @@ export async function generateBookOrFallback(
     return {
       book: fallback.book,
       source: 'offline-fallback',
-      notice: `当前服务离线或网络连接受限，已为你切换至内置典藏《${fallback.book.title}》（${matched.reason}）。`,
+      notice: `暂时连不上云端生成接口，已切到离线绘本《${fallback.book.title}》（${matched.reason}）。`,
       initialVA: safeVA,
     };
   } finally {
