@@ -41,8 +41,11 @@ function FrameSparkline({ samples }: { samples: number[] }) {
   if (samples.length < 2) {
     return (
       <div className="inspector-sparkline">
-        <div className="metric-label">最近 48 帧耗时折线</div>
-        <div className="metric-sub" style={{ padding: '18px 0' }}>
+        <div className="inspector-sparkline__head">
+          <span>最近 48 帧耗时折线（ms）</span>
+          <span className="va-slider__value">采样中</span>
+        </div>
+        <div className="metric-sub" style={{ padding: '16px 0' }}>
           等待采样数据…
         </div>
       </div>
@@ -89,12 +92,7 @@ function FrameSparkline({ samples }: { samples: number[] }) {
           strokeDasharray="4 4"
           strokeWidth="1"
         />
-        <text
-          x={padX + 2}
-          y={Math.max(11, ref16Y - 3)}
-          fontSize="9"
-          fill="#6b6156"
-        >
+        <text x={padX + 2} y={Math.max(11, ref16Y - 3)} fontSize="9" fill="#6b6156">
           16.7ms
         </text>
         <polygon points={areaPoints} fill="rgba(194, 122, 78, 0.14)" />
@@ -111,71 +109,114 @@ function FrameSparkline({ samples }: { samples: number[] }) {
   );
 }
 
-function DepthProfileDiagram({ pointerOffset }: { pointerOffset: { x: number; y: number } }) {
+function DepthProfileDiagram({
+  pointerOffset,
+  valence,
+}: {
+  pointerOffset: { x: number; y: number };
+  valence: number;
+}) {
   const width = 320;
-  const height = 104;
-  // 与 shaders.ts 中的正交斜切方向一致 (viewOffset.x = -0.18 * view.x)。
-  const shift = -pointerOffset.x * 16;
-  const layers = [
-    { id: 'bg', z: 0.0, baseX: 74, color: '#7c9eb2', label: 'bg z=0.0' },
-    { id: 'mg', z: 0.5, baseX: 158, color: '#3c6358', label: 'mg z=0.5' },
-    { id: 'fg', z: 1.0, baseX: 242, color: '#c27a4e', label: 'fg z=1.0' },
-  ];
+  const height = 112;
+  // 对齐 PopUpBookEngine.ts 透视相机 3D 轨道偏移（camX = view.x * 0.34，主光随 v 游走）。
+  const camX = 278;
+  const camY = 58 - pointerOffset.y * 14 - pointerOffset.x * 10;
+  const lightX = 228 + valence * 28;
+  const lightY = 16;
 
-  const camX = 158 - shift * 0.45;
-  const camY = 14;
+  // 左侧为书壳背板与三层纸片真实 3D 深度位置（zBase = 0.082 + 0.255 * depth）。
+  const layers = [
+    { id: 'bg', z: 0.082, x: 74, color: '#7c9eb2', label: 'bg 0.082' },
+    { id: 'mg', z: 0.21, x: 118, color: '#3c6358', label: 'mg 0.210' },
+    { id: 'fg', z: 0.337, x: 162, color: '#c27a4e', label: 'fg 0.337' },
+  ];
 
   return (
     <div className="inspector-depth-diagram">
       <div className="inspector-depth-diagram__head">
-        <span>2.5D Z-Depth 侧视剖面（随指针偏移）</span>
-        <span className="va-slider__value">px {pointerOffset.x.toFixed(2)}</span>
+        <span>3D 透视视锥与分层剖面（随指针偏移）</span>
+        <span className="va-slider__value">orbit {pointerOffset.x.toFixed(2)}</span>
       </div>
       <svg
         className="inspector-depth-diagram__svg"
         viewBox={`0 0 ${width} ${height}`}
         role="img"
-        aria-label="三层纸艺 Z-Depth 侧视剖面图"
+        aria-label="透视相机视锥、主光方向与三层纸艺 3D 深度剖面图"
       >
-        <line x1="28" y1="84" x2="292" y2="84" stroke="rgba(42,37,32,0.22)" strokeWidth="1.5" />
-        {layers.map((layer) => {
-          const lx = layer.baseX + shift * layer.z * 0.28;
-          return (
-            <line
-              key={`ray-${layer.id}`}
-              x1={camX}
-              y1={camY}
-              x2={lx}
-              y2="52"
-              stroke="rgba(42,37,32,0.16)"
-              strokeDasharray="3 3"
-              strokeWidth="1"
-            />
-          );
-        })}
-        <circle cx={camX} cy={camY} r="4" fill="#2a2520" />
-        <text x={camX + 8} y={camY + 3} fontSize="9.5" fill="#433b33">
-          正交斜切视角
+        {/* 精装书底座与承影面 */}
+        <line x1="22" y1="88" x2="298" y2="88" stroke="rgba(42,37,32,0.18)" strokeWidth="1" />
+        <rect x="44" y="81" width="132" height="7" rx="2" fill="rgba(186,155,127,0.55)" />
+        <text x="44" y="102" fontSize="9" fill="#6b6156">
+          精装书壳与叠页底座
         </text>
-        {layers.map((layer) => {
-          const lx = layer.baseX + shift * layer.z * 0.28;
-          return (
-            <g key={layer.id}>
-              <line
-                x1={lx}
-                y1="30"
-                x2={lx}
-                y2="84"
-                stroke={layer.color}
-                strokeWidth={layer.id === 'fg' ? 4 : 3}
-                strokeLinecap="round"
-              />
-              <text x={lx} y="98" textAnchor="middle" fontSize="9.5" fill="#6b6156">
-                {layer.label}
-              </text>
-            </g>
-          );
-        })}
+
+        {/* 透视视锥边界 */}
+        <polygon
+          points={`${camX},${camY} ${layers[0].x},24 ${layers[0].x},82`}
+          fill="rgba(60, 99, 88, 0.07)"
+        />
+        <line
+          x1={camX}
+          y1={camY}
+          x2={layers[0].x}
+          y2="24"
+          stroke="rgba(60,99,88,0.34)"
+          strokeDasharray="3 3"
+          strokeWidth="1"
+        />
+        <line
+          x1={camX}
+          y1={camY}
+          x2={layers[0].x}
+          y2="82"
+          stroke="rgba(60,99,88,0.34)"
+          strokeDasharray="3 3"
+          strokeWidth="1"
+        />
+
+        {/* 主方向光投射向量 */}
+        <line
+          x1={lightX}
+          y1={lightY}
+          x2="132"
+          y2="62"
+          stroke="rgba(194,122,78,0.6)"
+          strokeWidth="1.4"
+          strokeDasharray="4 2"
+        />
+        <circle cx={lightX} cy={lightY} r="4" fill="#d99a54" />
+        <text x={lightX - 4} y="11" textAnchor="end" fontSize="8.8" fill="#8c5a37">
+          DirectionalLight
+        </text>
+
+        {/* 透视相机节点 */}
+        <circle cx={camX} cy={camY} r="4.2" fill="#2a2520" />
+        <text x={camX} y={camY + 15} textAnchor="middle" fontSize="8.8" fill="#433b33">
+          FOV 34°
+        </text>
+
+        {/* 三层纸艺平面 */}
+        {layers.map((layer) => (
+          <g key={layer.id}>
+            <line
+              x1={layer.x}
+              y1="26"
+              x2={layer.x}
+              y2="82"
+              stroke={layer.color}
+              strokeWidth={layer.id === 'fg' ? 3.8 : 3}
+              strokeLinecap="round"
+            />
+            <text x={layer.x} y="20" textAnchor="middle" fontSize="8.6" fill="#6b6156">
+              {layer.label}
+            </text>
+          </g>
+        ))}
+
+        {/* Z 轴箭头 */}
+        <text x="190" y="102" fontSize="8.6" fill="#8a7f72">
+          +z 朝向观者 →
+        </text>
       </svg>
     </div>
   );
@@ -201,16 +242,18 @@ export function RenderInspector({
   const v = clamp01(valence);
   const a = clamp01(arousal);
 
-  // 以下数值公式与 frontend/src/graphics/shaders.ts、PopUpBookEngine.ts 保持一致。
+  // 以下数值公式与新版 frontend/src/graphics/shaders.ts 和 PopUpBookEngine.ts 严格一致。
   const metrics = useMemo(() => {
-    const tintR = 0.69 + (1.16 - 0.69) * v;
-    const tintG = 0.86 + (0.96 - 0.86) * v;
-    const tintB = 1.12 + (0.74 - 1.12) * v;
+    const tintR = 0.78 + (1.05 - 0.78) * v;
+    const tintG = 0.89 + (0.95 - 0.89) * v;
+    const tintB = 1.04 + (0.83 - 1.04) * v;
+    const keyIntensity = 1.85 + 0.45 * v;
+    const specWeight = 0.12 + 0.04 * v;
     const glowPeak = 0.06 + 0.32 * v;
     const glowFreq = 0.7 + 2.0 * a;
     const mistBase = (1 - v) * 0.09;
     const mistPeak = (1 - v) * 0.15;
-    const vignette = 0.12 + 0.42 * (1 - v) + 0.18 * a;
+    const vignette = 0.1 + 0.36 * (1 - v) + 0.15 * a;
     const morph = smoothstep(0.25, 0.75, v);
     const particleAlphaPeak = 0.27 + 0.53 * a;
     const particleSpeed = (0.12 + 0.48 * a) * (1.45 - 1.22 * v);
@@ -223,6 +266,8 @@ export function RenderInspector({
       tintR,
       tintG,
       tintB,
+      keyIntensity,
+      specWeight,
       glowPeak,
       glowFreq,
       mistBase,
@@ -259,7 +304,7 @@ export function RenderInspector({
     { label: '色温混合 (v)', pct: v * 100, value: v.toFixed(2) },
     { label: '柔光权重峰值', pct: (metrics.glowPeak / 0.38) * 100, value: metrics.glowPeak.toFixed(3) },
     { label: '薄雾系数基准', pct: (metrics.mistBase / 0.09) * 100, value: metrics.mistBase.toFixed(3) },
-    { label: '暗角边缘强度', pct: Math.min(100, (metrics.vignette / 0.72) * 100), value: metrics.vignette.toFixed(3) },
+    { label: '暗角边缘强度', pct: Math.min(100, (metrics.vignette / 0.61) * 100), value: metrics.vignette.toFixed(3) },
     { label: `粒子·${metrics.particleMode}`, pct: metrics.morph * 100, value: metrics.morph.toFixed(2) },
   ];
 
@@ -273,6 +318,13 @@ export function RenderInspector({
           <span className="inspector-chip">
             {webglFallback ? 'CSS 视差降级' : 'WebGL 2'}
           </span>
+          {!webglFallback && (
+            <>
+              <span className="inspector-chip">PerspectiveCamera 34°</span>
+              <span className="inspector-chip">PCFSoftShadowMap 1024²</span>
+              <span className="inspector-chip">Blinn-Phong</span>
+            </>
+          )}
           {hasCanvasSize && (
             <>
               <span className="inspector-chip">
@@ -297,13 +349,15 @@ export function RenderInspector({
             </div>
 
             <div className="metric-item">
-              <span className="metric-label">当前页几何规格</span>
-              <span className="metric-value">19,200 三角面</span>
-              <span className="metric-sub">3 层 × 80×40 网格（9,963 顶点）</span>
+              <span className="metric-label">当前页 + 精装书底座</span>
+              <span className="metric-value">23,040 三角面</span>
+              <span className="metric-sub">
+                纸层 3×80×48（11,907 顶点）· 书壳 7 网格（300v/178t）
+              </span>
             </div>
 
             <div className="metric-item">
-              <span className="metric-label">GPU 情绪粒子</span>
+              <span className="metric-label">3D 体积情绪粒子</span>
               <span className="metric-value">150 颗 · {metrics.particleMode}</span>
               <span className="metric-sub">
                 速率 {metrics.particleSpeed.toFixed(2)}× · α≤{metrics.particleAlphaPeak.toFixed(2)}
@@ -311,12 +365,12 @@ export function RenderInspector({
             </div>
 
             <div className="metric-item">
-              <span className="metric-label">色温乘子 RGB</span>
+              <span className="metric-label">Blinn-Phong 光照参数</span>
               <span className="metric-value">
-                {metrics.tintR.toFixed(2)}, {metrics.tintG.toFixed(2)}, {metrics.tintB.toFixed(2)}
+                主光 {metrics.keyIntensity.toFixed(2)} · 高光 {metrics.specWeight.toFixed(2)}
               </span>
               <span className="metric-sub">
-                呼吸频角 {metrics.glowFreq.toFixed(2)} rad/s · 薄雾峰值 {metrics.mistPeak.toFixed(3)}
+                色温 {metrics.tintR.toFixed(2)}/{metrics.tintG.toFixed(2)}/{metrics.tintB.toFixed(2)} · 半球补光 2.15
               </span>
             </div>
           </div>
@@ -358,10 +412,10 @@ export function RenderInspector({
 
         <div className="inspector-layers">
           <FrameSparkline samples={frameHistory} />
-          <DepthProfileDiagram pointerOffset={pointerOffset} />
+          <DepthProfileDiagram pointerOffset={pointerOffset} valence={v} />
 
           <div className="metric-label" style={{ marginTop: 4 }}>
-            当前页分层插画与灰度深度图（单层 relief 位移 ±0.0475 · 边缘 0.12 平滑衰减）
+            当前页分层插画与灰度深度图（浮雕 +0.064 · 边缘 0.12 平滑衰减 · 阴影强度 0.72）
           </div>
           <div className="layer-thumbs">
             {currentPage.layers.map((layer) => (
