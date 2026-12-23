@@ -1,123 +1,369 @@
-import { useEffect, useRef, useState } from 'react';
-import { PopUpBookEngine } from './graphics/PopUpBookEngine';
-import type { BookDef } from './graphics/PopUpBookEngine';
-import bookData from '@assets/presets/mock_book/book.json';
+import { Component, useCallback, useEffect, useRef, useState } from 'react';
+import type { CSSProperties, ErrorInfo, ReactNode } from 'react';
+import './ui/styles.css';
+import {
+  checkHealth,
+  fetchPresetBook,
+  fetchPresets,
+  generateBookOrFallback,
+} from './ui/api';
+import { getOfflineBook, getOfflinePresetList } from './ui/offlinePresets';
+import type { ActiveBookSession, PresetSummary, RouteView } from './ui/types';
+import { HomeView } from './ui/HomeView';
+import { PresetsView } from './ui/PresetsView';
+import { ReaderView } from './ui/ReaderView';
 
-// Gate 0 用 import.meta.glob 把 Mock 绘本的分层 PNG 收进打包产物。
-// key 是相对本文件的路径，value 是打包后的资源 URL。
-const layerImages = import.meta.glob(
-  '../../assets/presets/mock_book/layers/*.png',
-  { eager: true, query: '?url', import: 'default' },
-) as Record<string, string>;
-
-const book = bookData as unknown as BookDef;
-
-function layerUrl(imageUrl: string): string {
-  const key = `../../assets/presets/mock_book/layers/${imageUrl.replace(/^layers\//, '')}`;
-  return layerImages[key] ?? '';
+interface ParsedRoute {
+  view: RouteView;
+  bookId?: string;
 }
 
-export default function App() {
-  const [page, setPage] = useState(1);
-  const engineRef = useRef<PopUpBookEngine | null>(null);
-  const stageRef = useRef<HTMLDivElement | null>(null);
-
-  const current = book.pages[page - 1];
-
-  // ---- 引擎接入点（Gate 0 预留，Gate 1 队友 A 替换真实实现）----
-  // PopUpBookEngine 目前是空壳占位类：loadBook / goToPage 只维护页码状态，
-  // 不做 Three.js 渲染。下面这段接线代码在 Gate 1 无需改动，引擎内部
-  // 实现换成真实渲染后，同一套调用直接生效。
-  useEffect(() => {
-    if (!stageRef.current) return;
-    const engine = new PopUpBookEngine(stageRef.current, book);
-    engine.loadBook(book);
-    const firstPage = book.pages[0];
-    if (firstPage) {
-      engine.setEmotionVA(firstPage.emotion_va.valence, firstPage.emotion_va.arousal);
+function parseHashRoute(hash: string): ParsedRoute {
+  const cleaned = hash.replace(/^#/, '');
+  if (!cleaned || cleaned === '/') {
+    return { view: 'home' };
+  }
+  if (cleaned === '/presets' || cleaned.startsWith('/presets/')) {
+    return { view: 'presets' };
+  }
+  if (cleaned.startsWith('/read/')) {
+    const rawId = cleaned.slice('/read/'.length).split('?')[0].split('/')[0];
+    if (rawId) {
+      try {
+        return { view: 'reader', bookId: decodeURIComponent(rawId) };
+      } catch {
+        return { view: 'reader', bookId: rawId };
+      }
     }
-    engineRef.current = engine;
-    engine.start();
+    return { view: 'reader', bookId: 'breath' };
+  }
+  return { view: 'home' };
+}
+
+function routeToHash(view: RouteView, bookId?: string): string {
+  if (view === 'presets') return '#/presets';
+  if (view === 'reader') return `#/read/${encodeURIComponent(bookId ?? 'breath')}`;
+  return '#/';
+}
+
+class ErrorBoundary extends Component<
+  { children: ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error.message || '页面渲染时出错' };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('页面异常:', error, info);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="error-boundary" role="alert">
+          <h1>纸页暂时合上了</h1>
+          <p>{this.state.message}，点击下方按钮回到首页。</p>
+          <button
+            type="button"
+            className="btn btn--primary"
+            onClick={() => {
+              this.setState({ hasError: false, message: '' });
+              window.location.hash = '#/';
+            }}
+          >
+            回到首页
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function BrandIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M3.5 6.5c3.2-1.4 6-1 8.5 1v11c-2.5-1.8-5.3-2.2-8.5-.8v-11.2z"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinejoin="round"
+        fill="rgba(194,122,78,0.14)"
+      />
+      <path
+        d="M20.5 6.5c-3.2-1.4-6-1-8.5 1v11c2.5-1.8 5.3-2.2 8.5-.8v-11.2z"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinejoin="round"
+        fill="rgba(60,99,88,0.12)"
+      />
+      <path
+        d="M9 11l3-3 3 3"
+        stroke="#c27a4e"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function AppContent() {
+  const initialRoute = parseHashRoute(window.location.hash);
+  const [view, setView] = useState<RouteView>(initialRoute.view);
+  const [backendOnline, setBackendOnline] = useState(false);
+  const [presets, setPresets] = useState<PresetSummary[]>(() => getOfflinePresetList());
+  const [presetsFromApi, setPresetsFromApi] = useState(false);
+  const [session, setSession] = useState<ActiveBookSession | null>(null);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [loadingPresetId, setLoadingPresetId] = useState<string | null>(null);
+  const [readerPalette, setReaderPalette] = useState<{ bg: string; accent: string }>({
+    bg: '#dce9f2',
+    accent: '#c27a4e',
+  });
+
+  const sessionRef = useRef<ActiveBookSession | null>(null);
+  sessionRef.current = session;
+  // 跳过程序主动写 hash 时的重复拉取（尤其是生成书 gen_xxx 不在预设目录里）。
+  const suppressHashBookRef = useRef<string | null>(null);
+
+  const navigateHash = useCallback((nextView: RouteView, bookId?: string) => {
+    const nextHash = routeToHash(nextView, bookId);
+    if (window.location.hash !== nextHash) {
+      window.location.hash = nextHash;
+    }
+    setView(nextView);
+  }, []);
+
+  const openPreset = useCallback(
+    async (presetId: string, options?: { syncHash?: boolean }) => {
+      setLoadingPresetId(presetId);
+      try {
+        const result = await fetchPresetBook(presetId);
+        setSession({
+          book: result.book,
+          source: result.source,
+          notice: result.notice,
+        });
+        setReaderPalette(result.book.pages[0]?.palette ?? { bg: '#dce9f2', accent: '#c27a4e' });
+        if (options?.syncHash !== false) {
+          suppressHashBookRef.current = result.book.id;
+          navigateHash('reader', result.book.id);
+        } else {
+          setView('reader');
+        }
+      } catch {
+        const fallback = getOfflineBook(presetId);
+        setSession({
+          book: fallback,
+          source: 'offline-fallback',
+          notice: '当前未连上后端服务，已打开本地典藏版本。',
+        });
+        setReaderPalette(fallback.pages[0]?.palette ?? { bg: '#dce9f2', accent: '#c27a4e' });
+        setView('reader');
+      } finally {
+        setLoadingPresetId(null);
+      }
+    },
+    [navigateHash],
+  );
+
+  const handleGenerate = useCallback(
+    async (emotionText: string, initialVA: { valence: number; arousal: number }) => {
+      setIsGenerating(true);
+      try {
+        const nextSession = await generateBookOrFallback(emotionText, initialVA);
+        setSession(nextSession);
+        setReaderPalette(
+          nextSession.book.pages[0]?.palette ?? { bg: '#dce9f2', accent: '#c27a4e' },
+        );
+        suppressHashBookRef.current = nextSession.book.id;
+        navigateHash('reader', nextSession.book.id);
+      } finally {
+        setIsGenerating(false);
+      }
+    },
+    [navigateHash],
+  );
+
+  useEffect(() => {
+    let active = true;
+    void Promise.all([checkHealth(), fetchPresets()]).then(([online, presetResult]) => {
+      if (!active) return;
+      setBackendOnline(online || presetResult.fromApi);
+      setPresets(presetResult.presets);
+      setPresetsFromApi(presetResult.fromApi);
+    });
     return () => {
-      engine.stop();
-      engine.dispose();
-      engineRef.current = null;
+      active = false;
     };
   }, []);
 
-  const goTo = (n: number) => {
-    const clamped = Math.min(Math.max(n, 1), book.pages.length);
-    const targetPage = book.pages[clamped - 1];
-    setPage(clamped);
-    // 同步通知引擎（Gate 0 为空壳，占位状态更新；Gate 1 触发真实翻页动画与情绪参数插值）。
-    engineRef.current?.goToPage(clamped);
-    if (targetPage) {
-      engineRef.current?.setEmotionVA(
-        targetPage.emotion_va.valence,
-        targetPage.emotion_va.arousal,
-      );
+  // 支持直接从 #/read/<id> 刷新进入。
+  const bootstrappedReaderRef = useRef(false);
+  useEffect(() => {
+    if (bootstrappedReaderRef.current) return;
+    bootstrappedReaderRef.current = true;
+    const parsed = parseHashRoute(window.location.hash);
+    if (parsed.view === 'reader' && parsed.bookId) {
+      void openPreset(parsed.bookId, { syncHash: false });
+    }
+  }, [openPreset]);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const parsed = parseHashRoute(window.location.hash);
+      if (parsed.view === 'reader') {
+        const targetId = parsed.bookId ?? 'breath';
+        if (suppressHashBookRef.current === targetId) {
+          suppressHashBookRef.current = null;
+          setView('reader');
+          return;
+        }
+        if (sessionRef.current?.book.id === targetId) {
+          setView('reader');
+          return;
+        }
+        void openPreset(targetId, { syncHash: false });
+        return;
+      }
+      suppressHashBookRef.current = null;
+      setView(parsed.view);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [openPreset]);
+
+  const handleOpenReaderNav = () => {
+    if (session) {
+      suppressHashBookRef.current = session.book.id;
+      navigateHash('reader', session.book.id);
+    } else {
+      void openPreset('breath');
     }
   };
 
+  const shellStyle =
+    view === 'reader'
+      ? ({
+          '--page-bg': readerPalette.bg,
+          '--page-accent': readerPalette.accent,
+        } as CSSProperties)
+      : undefined;
+
   return (
-    <div style={{ fontFamily: 'system-ui, sans-serif', margin: '0 auto', maxWidth: 720, padding: 24 }}>
-      <h1>{book.title}</h1>
-      <p>主题：{book.theme} · 共 {book.pages.length} 页 · Gate 0 占位渲染</p>
+    <div
+      className={`app-shell${view === 'reader' ? ' app-shell--reader' : ''}`}
+      style={shellStyle}
+    >
+      <header className="site-header">
+        <div className="site-header__inner">
+          <button
+            type="button"
+            className="brand"
+            onClick={() => navigateHash('home')}
+          >
+            <span className="brand__mark">
+              <BrandIcon />
+            </span>
+            <span className="brand__text">
+              <span className="brand__title">纸间光景</span>
+              <span className="brand__sub">情绪疗愈 2.5D 立体绘本</span>
+            </span>
+          </button>
 
-      {/* 绘本舞台：Gate 0 以 2D 叠加方式展示各页分层图（背景/中景/前景错开少量位移
-          模拟视差）；Gate 1 由 PopUpBookEngine 接管此容器做 Three.js 真实渲染。 */}
-      <div
-        ref={stageRef}
-        style={{
-          backgroundColor: current.palette.bg,
-          border: `2px solid ${current.palette.accent}`,
-          borderRadius: 12,
-          height: 320,
-          overflow: 'hidden',
-          position: 'relative',
-          width: '100%',
-        }}
-      >
-        {current.layers.map((layer, i) => (
-          <img
-            key={layer.id}
-            alt={`${current.stage}-${layer.id}`}
-            src={layerUrl(layer.image_url)}
-            style={{
-              height: '100%',
-              left: `${i * 4}px`,
-              objectFit: 'cover',
-              position: 'absolute',
-              top: `${i * 3}px`,
-              width: '100%',
-            }}
+          <nav className="site-nav" aria-label="主导航">
+            <button
+              type="button"
+              className={`site-nav__btn${view === 'home' ? ' is-active' : ''}`}
+              aria-current={view === 'home' ? 'page' : undefined}
+              onClick={() => navigateHash('home')}
+            >
+              情绪倾诉
+            </button>
+            <button
+              type="button"
+              className={`site-nav__btn${view === 'presets' ? ' is-active' : ''}`}
+              aria-current={view === 'presets' ? 'page' : undefined}
+              onClick={() => navigateHash('presets')}
+            >
+              离线典藏
+            </button>
+            <button
+              type="button"
+              className={`site-nav__btn${view === 'reader' ? ' is-active' : ''}`}
+              aria-current={view === 'reader' ? 'page' : undefined}
+              onClick={handleOpenReaderNav}
+            >
+              立体阅读
+            </button>
+          </nav>
+
+          <span className={`status-pill${backendOnline ? ' is-online' : ' is-offline'}`}>
+            {backendOnline ? '服务已连接' : '离线模式'}
+          </span>
+        </div>
+      </header>
+
+      <main className="app-main">
+        {view === 'home' && (
+          <HomeView
+            backendOnline={backendOnline}
+            isGenerating={isGenerating}
+            loadingPresetId={loadingPresetId}
+            onGenerate={handleGenerate}
+            onOpenPreset={(presetId) => openPreset(presetId)}
           />
-        ))}
-      </div>
+        )}
 
-      <p style={{ fontSize: 18, lineHeight: 1.8 }}>{current.text}</p>
-      <p>
-        第 {page} / {book.pages.length} 页 · 阶段：{current.stage} ·
-        背景 {current.palette.bg} · 强调 {current.palette.accent}
-      </p>
-      <p>
-        情绪 VA：效价 {current.emotion_va.valence.toFixed(2)} · 唤醒{' '}
-        {current.emotion_va.arousal.toFixed(2)}
-      </p>
+        {view === 'presets' && (
+          <PresetsView
+            presets={presets}
+            fromApi={presetsFromApi}
+            backendOnline={backendOnline}
+            loadingPresetId={loadingPresetId}
+            onOpenPreset={(presetId) => openPreset(presetId)}
+          />
+        )}
 
-      <div style={{ display: 'flex', gap: 12 }}>
-        <button disabled={page <= 1} onClick={() => goTo(page - 1)} type="button">
-          上一页
-        </button>
-        <button disabled={page >= book.pages.length} onClick={() => goTo(page + 1)} type="button">
-          下一页
-        </button>
-      </div>
+        {view === 'reader' &&
+          (session ? (
+            <ReaderView
+              session={session}
+              presets={presets}
+              loadingPresetId={loadingPresetId}
+              onBackToPresets={() => navigateHash('presets')}
+              onSelectPreset={(presetId) => openPreset(presetId)}
+              onPaletteChange={setReaderPalette}
+            />
+          ) : (
+            <section className="error-boundary" aria-live="polite">
+              <h1>正在展开绘本…</h1>
+              <p>正在加载纸层插画与深度图，请稍等片刻。</p>
+            </section>
+          ))}
+      </main>
 
-      <p style={{ color: '#666', fontSize: 14 }}>
-        Gate 0 说明：本页为占位渲染，Three.js 视差 / 翻页曲面 / 情绪 Shader 由队友 A 在 Gate 1
-        于 frontend/src/graphics/PopUpBookEngine.ts 中实现；UI 部分由队长在 frontend/src/ui/ 开发。
-      </p>
+      <footer className="site-footer">
+        <div className="site-footer__inner">
+          <span>纸间光景 · 2.5D 动态立体绘本</span>
+          <span>计算机图形学课程项目 · 支持离线典藏与云端接口</span>
+        </div>
+      </footer>
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <AppContent />
+    </ErrorBoundary>
   );
 }
