@@ -1,0 +1,139 @@
+{
+  "id": "harbor",
+  "title": "灯塔留了一盏灯",
+  "theme": "孤独陪伴",
+  "pages": [
+    {
+      "page": 1,
+      "stage": "共情",
+      "text": "小船漂在蓝得很深的海上。它说了声晚安，只有浪花应了一声。",
+      "palette": {
+        "bg": "#20284F",
+        "accent": "#FF9A65"
+      },
+      "emotion_va": {
+        "valence": 0.21,
+        "arousal": 0.2
+      },
+      "layers": [
+        {
+          "id": "bg",
+          "z_depth": 0.0,
+          "image_url": "layers/p1_bg.png",
+          "depth_map_url": "layers/p1_depth.png"
+        },
+        {
+          "id": "mg",
+          "z_depth": 0.5,
+          "image_url": "layers/p1_mg.png",
+          "depth_map_url": "layers/p1_depth.png"
+        },
+        {
+          "id": "fg",
+          "z_depth": 1.0,
+          "image_url": "layers/p1_fg.png",
+          "depth_map_url": "layers/p1_depth.png"
+        }
+      ]
+    },
+    {
+      "page": 2,
+      "stage": "接纳",
+      "text": "小船收了帆，让海水轻轻摇着它。原来它有些想家了。",
+      "palette": {
+        "bg": "#343763",
+        "accent": "#FF9A65"
+      },
+      "emotion_va": {
+        "valence": 0.38,
+        "arousal": 0.25
+      },
+      "layers": [
+        {
+          "id": "bg",
+          "z_depth": 0.0,
+          "image_url": "layers/p2_bg.png",
+          "depth_map_url": "layers/p2_depth.png"
+        },
+        {
+          "id": "mg",
+          "z_depth": 0.5,
+          "image_url": "layers/p2_mg.png",
+          "depth_map_url": "layers/p2_depth.png"
+        },
+        {
+          "id": "fg",
+          "z_depth": 1.0,
+          "image_url": "layers/p2_fg.png",
+          "depth_map_url": "layers/p2_depth.png"
+        }
+      ]
+    },
+    {
+      "page": 3,
+      "stage": "转化",
+      "text": "远处的灯塔眨了一下眼睛。小船也把自己的小灯点亮了。",
+      "palette": {
+        "bg": "#685C92",
+        "accent": "#FF9A65"
+      },
+      "emotion_va": {
+        "valence": 0.61,
+        "arousal": 0.43
+      },
+      "layers": [
+        {
+          "id": "bg",
+          "z_depth": 0.0,
+          "image_url": "layers/p3_bg.png",
+          "depth_map_url": "layers/p3_depth.png"
+        },
+        {
+          "id": "mg",
+          "z_depth": 0.5,
+          "image_url": "layers/p3_mg.png",
+          "depth_map_url": "layers/p3_depth.png"
+        },
+        {
+          "id": "fg",
+          "z_depth": 1.0,
+          "image_url": "layers/p3_fg.png",
+          "depth_map_url": "layers/p3_depth.png"
+        }
+      ]
+    },
+    {
+      "page": 4,
+      "stage": "希望",
+      "text": "天亮时，海鸥沿着桅杆飞了一圈。昨晚那两盏灯，已经照见了彼此。",
+      "palette": {
+        "bg": "#EEA780",
+        "accent": "#FF9A65"
+      },
+      "emotion_va": {
+        "valence": 0.86,
+        "arousal": 0.56
+      },
+      "layers": [
+        {
+          "id": "bg",
+          "z_depth": 0.0,
+          "image_url": "layers/p4_bg.png",
+          "depth_map_url": "layers/p4_depth.png"
+        },
+        {
+          "id": "mg",
+          "z_depth": 0.5,
+          "image_url": "layers/p4_mg.png",
+          "depth_map_url": "layers/p4_depth.png"
+        },
+        {
+          "id": "fg",
+          "z_depth": 1.0,
+          "image_url": "layers/p4_fg.png",
+          "depth_map_url": "layers/p4_depth.png"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,139 @@
+{
+  "id": "sunshower",
+  "title": "雨停在蘑菇伞上",
+  "theme": "雨后放晴",
+  "pages": [
+    {
+      "page": 1,
+      "stage": "共情",
+      "text": "下了一整天的雨，小鸭盼着去看的花都低下了头。",
+      "palette": {
+        "bg": "#475D71",
+        "accent": "#F9C54D"
+      },
+      "emotion_va": {
+        "valence": 0.21,
+        "arousal": 0.63
+      },
+      "layers": [
+        {
+          "id": "bg",
+          "z_depth": 0.0,
+          "image_url": "layers/p1_bg.png",
+          "depth_map_url": "layers/p1_depth.png"
+        },
+        {
+          "id": "mg",
+          "z_depth": 0.5,
+          "image_url": "layers/p1_mg.png",
+          "depth_map_url": "layers/p1_depth.png"
+        },
+        {
+          "id": "fg",
+          "z_depth": 1.0,
+          "image_url": "layers/p1_fg.png",
+          "depth_map_url": "layers/p1_depth.png"
+        }
+      ]
+    },
+    {
+      "page": 2,
+      "stage": "接纳",
+      "text": "它躲进一把蘑菇伞下，听着雨点敲鼓。难过的时候，它也想在这里待一会儿。",
+      "palette": {
+        "bg": "#688995",
+        "accent": "#F9C54D"
+      },
+      "emotion_va": {
+        "valence": 0.38,
+        "arousal": 0.44
+      },
+      "layers": [
+        {
+          "id": "bg",
+          "z_depth": 0.0,
+          "image_url": "layers/p2_bg.png",
+          "depth_map_url": "layers/p2_depth.png"
+        },
+        {
+          "id": "mg",
+          "z_depth": 0.5,
+          "image_url": "layers/p2_mg.png",
+          "depth_map_url": "layers/p2_depth.png"
+        },
+        {
+          "id": "fg",
+          "z_depth": 1.0,
+          "image_url": "layers/p2_fg.png",
+          "depth_map_url": "layers/p2_depth.png"
+        }
+      ]
+    },
+    {
+      "page": 3,
+      "stage": "转化",
+      "text": "滴答，滴答。鼓声渐渐稀了，水洼里露出一角蓝天。",
+      "palette": {
+        "bg": "#93B4B3",
+        "accent": "#F9C54D"
+      },
+      "emotion_va": {
+        "valence": 0.61,
+        "arousal": 0.41
+      },
+      "layers": [
+        {
+          "id": "bg",
+          "z_depth": 0.0,
+          "image_url": "layers/p3_bg.png",
+          "depth_map_url": "layers/p3_depth.png"
+        },
+        {
+          "id": "mg",
+          "z_depth": 0.5,
+          "image_url": "layers/p3_mg.png",
+          "depth_map_url": "layers/p3_depth.png"
+        },
+        {
+          "id": "fg",
+          "z_depth": 1.0,
+          "image_url": "layers/p3_fg.png",
+          "depth_map_url": "layers/p3_depth.png"
+        }
+      ]
+    },
+    {
+      "page": 4,
+      "stage": "希望",
+      "text": "小鸭踩着亮晶晶的水花出发了。第一朵抬起头的花，就开在脚边。",
+      "palette": {
+        "bg": "#72C1CF",
+        "accent": "#F9C54D"
+      },
+      "emotion_va": {
+        "valence": 0.86,
+        "arousal": 0.64
+      },
+      "layers": [
+        {
+          "id": "bg",
+          "z_depth": 0.0,
+          "image_url": "layers/p4_bg.png",
+          "depth_map_url": "layers/p4_depth.png"
+        },
+        {
+          "id": "mg",
+          "z_depth": 0.5,
+          "image_url": "layers/p4_mg.png",
+          "depth_map_url": "layers/p4_depth.png"
+        },
+        {
+          "id": "fg",
+          "z_depth": 1.0,
+          "image_url": "layers/p4_fg.png",
+          "depth_map_url": "layers/p4_depth.png"
+        }
+      ]
+    }
+  ]
+}
