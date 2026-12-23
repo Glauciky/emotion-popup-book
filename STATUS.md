@@ -6,8 +6,9 @@
 | 关卡 | 负责角色 | 本阶段核心任务 | 解锁下一关条件 | 状态 |
 |---|---|---|---|---|
 | Gate 0 框架就绪 | 项目统筹 | 搭建前后端骨架、`PopUpBookEngine` 占位接口、Mock 绘本、`SPEC.md` 与 `STATUS.md` | main 分支前后端可启动 | 已完成（2026-12-10） |
-| Gate 1 四路并行 | 队长（前端与集成）/ 队友 A（图形渲染）/ 队友 B（后端与资源）/ 队友 C（文档与演示） | 渲染引擎完成 2.5D 视差、翻页变形、情绪 Shader 与粒子；后端完成 FastAPI 管线、3 套离线预设与校验脚本 | demo.html 特效达标、后端与离线预设及校验脚本全绿 | 已完成（PR #1、PR #2 已合并） |
-| Gate 2 视觉总装与打磨 | 前端与集成 / 文档与演示 / 项目统筹 | 完成三页疗愈 UI、2D VA 画板、音频与旁白、`503` 离线回落、参数透视与第二轮体验打磨；完成全栈验证并输出 `docs/tech_notes.md` | 全流程流畅、三端零溢出、技术说明与实测指标齐全 | 基本就绪（PR 待合并收尾） |
+| Gate 1 四路并行 | 队长（前端与集成）/ 队友 A（图形渲染）/ 队友 B（后端与资源）/ 队友 C（文档与演示） | 渲染引擎完成视差、翻页变形、情绪 Shader 与粒子；后端完成 FastAPI 管线、3 套离线预设与校验脚本 | demo.html 特效达标、后端与离线预设及校验脚本全绿 | 已完成（PR #1、PR #2 已合并） |
+| Gate 2 视觉总装与打磨 | 前端与集成 / 文档与演示 / 项目统筹 | 完成三页疗愈 UI、2D VA 画板、音频与旁白、`503` 离线回落、参数透视与体验打磨；完成全栈验证并输出 `docs/tech_notes.md` | 全流程流畅、移动端零溢出、技术说明与实测指标齐全 | 已完成（PR #3、PR #4 已合并） |
+| 真三维渲染升级（方案 B） | 图形渲染 / 前端与集成 / 文档与演示 | 升级透视相机、3D 精装书壳建模、解析法线与 Blinn-Phong 光照、`PCFSoftShadowMap` 阴影映射、3D 体积粒子、Web Audio 空间混响、多断点移动端滑页验证与文档学术化深化 | `demo.html` 与主站零 GLSL 报错、多断点零溢出、技术文档与实测表同步 | 基本就绪（PR 待合并收尾） |
 | Gate 3 交付打包 | 文档与演示 + 全体成员 | 整理最终课程实验报告、汇报 PPT 与 Demo 演示视频 | 演示视频、源码与实验文档齐全，第 20 周前提交 | 待课程最终交付 |
 
 ## 前置决策记录
@@ -28,10 +29,16 @@
 ## Gate 1 完成记录
 
 - [x] 后端生成管线与离线预设（PR #1，合并提交 `244bab0`）：`backend/books.py`、`backend/cloud.py`（含 `split_scene` 分层与原子落盘）、`backend/generate_presets.py`、3 套正式预设（`breath`、`harbor`、`sunshower`）与 `tests/test_api.py`
-- [x] 2.5D 渲染引擎与情绪特效（PR #2，合并提交 `8d58e9c`）：`PopUpBookEngine.ts`、`shaders.ts`（正交斜切视差、底边铰链立起、双向书脊曲面翻页、情绪着色与 150 颗 GPU 粒子）与 `demo.html` / `demo.ts` 验证页
+- [x] 2.5D 渲染引擎与情绪特效（PR #2，合并提交 `8d58e9c`）：`PopUpBookEngine.ts`、`shaders.ts`、`demo.html` / `demo.ts` 验证页
 
-## Gate 2 进度记录
+## Gate 2 完成记录
 
-- [x] 前端总装与第二轮打磨（`feat/ui`）：三页路由、纸艺装帧与棉纸肌理、精装立体书叠边与书脊中缝折痕、Russell 2D VA 水彩画板、Web Audio 环境音与卡纸翻页音效、Web Speech 旁白、全屏放映 HUD、自动放映、完整快捷键、`503` 离线回落、48 帧耗时折线与 2.5D 剖面图及 3 组对照快照均已完成（待合并）
-- [x] 第二轮终版全栈验证通过：`npm run build`（exit 0，`4.71s`，CSS `32.75 kB` / JS `777.81 kB`）、`tests/test_contract.py`（PASS）、`tests/test_api.py`（5/5 OK，`7.248s`）、Vite 同源代理与 `503` 回落全通、桌面与 `375×812` 移动端复核通过（零横向溢出）
-- [x] 仓库文档清理与技术说明（`feat/docs`）：清理 `SPEC.md`、`docs/README.md`、`README.md`、`STATUS.md` 中的工具称呼与模板表述，完成 `docs/tech_notes.md`（含工程权衡记录与第二轮终版实测数据，待合并）
+- [x] 前端总装与交互打磨（PR #3，合并提交 `1b31d9e`）：三页路由、纸艺装帧与棉纸肌理、Russell 2D VA 水彩画板、Web Audio 环境音与翻页音效、Web Speech 旁白、全屏放映 HUD、自动放映、完整快捷键、`503` 离线回落、48 帧耗时折线与对照快照
+- [x] 仓库文档清理与技术说明（PR #4，合并提交 `bce2171`）：清理 `SPEC.md`、`docs/README.md`、`README.md`、`STATUS.md` 与 `docs/tech_notes.md`，同步全栈验证数据（`npm run build` 4.71s、`test_contract.py` PASS、`test_api.py` 5/5 OK）
+
+## 真三维渲染升级与文档深化（待合并）
+
+- [x] 渲染引擎真 3D 升级（`feat/graphics-3d`）：`PerspectiveCamera(34°)` 透视投影、程序化 3D 精装书底座与叠层书页（7 网格 `300v/178t`）、解析法线与 Blinn-Phong 光照、`PCFSoftShadowMap`（`1024×1024`）阴影映射、透明剪影 `customDepthMaterial` 及 3D 体积粒子（`demo.html` 与主应用零 GLSL 错误、零 WebGL 警告）
+- [x] 音频空间混响与透视面板同步（`feat/graphics-3d`）：Web Audio `ConvolverNode` 室内木质混响与双泛音琴声、去重复 CSS 书脊、`RenderInspector` 同步 3D 指标与视锥剖面图、`BookStage` 兼容真实 `TouchEvent` 滑页
+- [x] 方案 B 全栈验收通过：`npm run build`（exit 0，`3.33s`，CSS `32.64 kB` / JS `800.88 kB`）、`tests/test_contract.py`（PASS）、`tests/test_api.py`（5/5 OK，`7.171s`）、4 个移动/平板断点（`360`/`375`/`430`/`768`）× 3 页零溢出、`375×812` 真实触摸滑页与 `demo.html` 均通过
+- [x] 文档学术深化与实测同步（`feat/docs-final`）：升级 `docs/tech_notes.md` 第 2、4、5、6 节为终版真三维实现，补充 VA 心理学/色彩学依据、`split_scene` 误差分析及真机显卡实测记录栏
