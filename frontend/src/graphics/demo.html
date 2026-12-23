@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>绘本放映室 · 图形验证</title>
+<style>
+*{box-sizing:border-box}
+body{min-height:100vh;margin:0;color:#254743;background:radial-gradient(ellipse at top left,#e4efea,transparent 60%),#f8f5ed;font:15px/1.6 system-ui,sans-serif}
+main{width:min(1120px,92%);padding-top:5vh;margin:0 auto}
+header,nav,label,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{border-bottom:1px solid #25474333;padding-bottom:14px;margin-bottom:36px;letter-spacing:.12em}
+small,footer{color:#526f69;font-size:13px}
+article{display:grid;grid-template-columns:2.2fr 1fr;gap:5%;align-items:center}
+#stage{aspect-ratio:3/2;overflow:hidden;border-radius:5px;background:#e6e2d6;box-shadow:0 0 0 8px #fffdf7,0 16px 34px #23433924}
+h1,p{font-family:Georgia,"Songti SC",SimSun,serif}
+h1{font-size:clamp(25px,3vw,36px);margin:0 0 12px}
+p{font-size:18px;line-height:1.95;min-height:6em;margin:10px 0}
+button{font:inherit;cursor:pointer;border:1px solid #315e55;border-radius:24px;padding:7px 17px;color:inherit;background:transparent}
+button:hover:enabled,#next{background:#315e55;color:white}
+button:disabled{opacity:.38;cursor:default}
+input{width:100%;margin:10px 0 20px;accent-color:#387266}
+output{font-variant-numeric:tabular-nums}
+footer{flex-wrap:wrap;margin-top:30px}
+@media(max-width:820px){article{display:block}aside{margin-top:24px}p{min-height:0}main{margin:22px auto}header{margin-bottom:24px}}
+</style>
+</head>
+<body>
+<main>
+<header><b>绘本放映室</b><small id="source" role="status">正在载入…</small></header>
+<article>
+<div id="stage" aria-label="移动指针查看景深"></div>
+<aside>
+<small id="phase"></small>
+<h1 id="title"></h1>
+<p id="story" aria-live="polite"></p>
+<label for="v">效价 · 冷雨到暖光 <output id="val"></output></label>
+<input id="v" type="range" min="0" max="1" step=".01">
+<label for="a">唤醒 · 平缓到活跃 <output id="aro"></output></label>
+<input id="a" type="range" min="0" max="1" step=".01">
+<nav><button id="prev">上一页</button><span id="count"></span><button id="next">下一页</button></nav>
+</aside>
+</article>
+<footer>在画面上移动指针查看视差 · 使用 ← → 翻页
+<div><button id="reset">恢复本页情绪</button> <button id="pause">暂停</button></div></footer>
+</main>
+<script type="module" src="./demo.ts"></script>
+</body>
+</html>
+
+
