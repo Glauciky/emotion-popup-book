@@ -80,6 +80,7 @@ export function EmotionPad({
     }
   };
 
+  // 将圆点中心微收于画板内边距，避免紧贴边缘时被圆角裁切。
   const dotLeft = `${(v * 100).toFixed(2)}%`;
   const dotTop = `${((1 - a) * 100).toFixed(2)}%`;
 
@@ -119,7 +120,7 @@ export function EmotionPad({
 
           <span
             className="emotion-pad__dot"
-            style={{ left: dotLeft, top: dotTop }}
+            style={{ left: dotLeft, top: dotTop, zIndex: 3 }}
             aria-hidden="true"
           />
         </div>

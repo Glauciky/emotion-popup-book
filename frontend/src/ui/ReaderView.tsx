@@ -5,6 +5,7 @@ import { NarrationController } from './narration';
 import { CURATED_PRESET_IDS, getPresetCardMeta } from './offlinePresets';
 import type { ActiveBookSession, PresetSummary } from './types';
 import { BookStage } from './BookStage';
+import type { StageMetrics } from './BookStage';
 import { EmotionPad } from './EmotionPad';
 import { RenderInspector } from './RenderInspector';
 
@@ -16,6 +17,19 @@ export interface ReaderViewProps {
   onSelectPreset: (presetId: string) => Promise<void>;
   onPaletteChange?: (palette: { bg: string; accent: string }) => void;
 }
+
+const AUTOPLAY_DWELL_MS = 7000;
+const AUTOPLAY_AFTER_SPEECH_MS = 1000;
+const AUTOPLAY_MAX_WAIT_MS = 15000;
+
+const EMPTY_METRICS: StageMetrics = {
+  fps: 0,
+  frameMs: 0,
+  frameHistory: [],
+  canvasWidth: 0,
+  canvasHeight: 0,
+  dpr: 1,
+};
 
 export function ReaderView({
   session,
@@ -47,11 +61,12 @@ export function ReaderView({
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [audioOn, setAudioOn] = useState(false);
   const [narrationOn, setNarrationOn] = useState(false);
+  const [autoPlay, setAutoPlay] = useState(false);
+  const [autoProgress, setAutoProgress] = useState(0);
   const [webglFallback, setWebglFallback] = useState(false);
-  const [fpsSample, setFpsSample] = useState<{ fps: number | null; frameMs: number | null }>({
-    fps: null,
-    frameMs: null,
-  });
+  const [metrics, setMetrics] = useState<StageMetrics>(EMPTY_METRICS);
+  const [hasMetrics, setHasMetrics] = useState(false);
+  const [pointerOffset, setPointerOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -66,7 +81,7 @@ export function ReaderView({
     [],
   );
 
-  // Sync state snapshot after a new book session arrives so subsequent updates stay anchored.
+  // 切书时重置页码、情绪覆盖和放映状态，同时复用同一个 BookStage WebGL 上下文。
   useEffect(() => {
     if (!isSameSession) {
       setSessionState({
@@ -75,7 +90,10 @@ export function ReaderView({
         manualVA: session.initialVA ?? null,
         noticeDismissed: false,
       });
-      setFpsSample({ fps: null, frameMs: null });
+      setAutoPlay(false);
+      setAutoProgress(0);
+      setHasMetrics(false);
+      setMetrics(EMPTY_METRICS);
     }
   }, [isSameSession, session]);
 
@@ -89,7 +107,6 @@ export function ReaderView({
     onPaletteChange?.(currentPage.palette);
   }, [currentPage.palette, onPaletteChange]);
 
-  // Clean up audio & speech controllers on unmount.
   useEffect(() => {
     const narration = narrationRef.current;
     return () => {
@@ -99,14 +116,12 @@ export function ReaderView({
     };
   }, []);
 
-  // Keep ambient audio modulated with current VA while playing.
   useEffect(() => {
     if (audioOn && audioRef.current) {
       audioRef.current.setEmotionVA(effectiveVA.valence, effectiveVA.arousal);
     }
   }, [audioOn, effectiveVA.arousal, effectiveVA.valence]);
 
-  // Automatically narrate current page when narration toggle is ON.
   useEffect(() => {
     const narration = narrationRef.current;
     if (!narration) return;
@@ -123,10 +138,17 @@ export function ReaderView({
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
 
-  const goToPage = useCallback(
-    (nextPage: number) => {
+  const flipToPage = useCallback(
+    (nextPage: number, fromAutoPlay = false) => {
       const clamped = Math.min(Math.max(Math.round(nextPage), 1), book.pages.length);
       if (clamped === page) return;
+      if (!fromAutoPlay) {
+        setAutoPlay(false);
+        setAutoProgress(0);
+      }
+      if (audioOn) {
+        audioRef.current?.playPageTurnSound();
+      }
       setSessionState((prev) => ({
         session,
         page: clamped,
@@ -134,13 +156,107 @@ export function ReaderView({
         noticeDismissed: prev.session === session ? prev.noticeDismissed : false,
       }));
     },
-    [book.pages.length, page, session],
+    [audioOn, book.pages.length, page, session],
   );
 
-  const goPrev = useCallback(() => goToPage(page - 1), [goToPage, page]);
-  const goNext = useCallback(() => goToPage(page + 1), [goToPage, page]);
+  const goPrev = useCallback(() => flipToPage(page - 1), [flipToPage, page]);
+  const goNext = useCallback(() => flipToPage(page + 1), [flipToPage, page]);
 
-  // Keyboard navigation with ArrowLeft / ArrowRight (ignored when editing inputs).
+  // 自动放映：每页停留约 7s，若开着旁白则等朗读结束后再稍停 1s，到末页自然停下。
+  useEffect(() => {
+    if (!autoPlay) {
+      setAutoProgress(0);
+      return;
+    }
+
+    const startedAt = performance.now();
+    let speechDoneAt: number | null = null;
+    const totalPages = book.pages.length;
+
+    const timer = window.setInterval(() => {
+      const now = performance.now();
+      const elapsed = now - startedAt;
+      setAutoProgress(Math.min(1, elapsed / AUTOPLAY_DWELL_MS));
+
+      const waitingSpeech = narrationOn && narrationSupported && (narrationRef.current?.isSpeaking() ?? false);
+      if (!waitingSpeech && speechDoneAt === null && elapsed >= AUTOPLAY_DWELL_MS) {
+        speechDoneAt = now;
+      }
+
+      const speechReady =
+        !narrationOn ||
+        !narrationSupported ||
+        elapsed >= AUTOPLAY_MAX_WAIT_MS ||
+        (speechDoneAt !== null && now - speechDoneAt >= AUTOPLAY_AFTER_SPEECH_MS);
+
+      if (elapsed >= AUTOPLAY_DWELL_MS && speechReady) {
+        window.clearInterval(timer);
+        if (page >= totalPages) {
+          setAutoPlay(false);
+          setAutoProgress(0);
+        } else {
+          const next = page + 1;
+          flipToPage(next, true);
+          if (next >= totalPages) {
+            setAutoPlay(false);
+            setAutoProgress(0);
+          }
+        }
+      }
+    }, 100);
+
+    return () => window.clearInterval(timer);
+  }, [autoPlay, book.id, book.pages.length, flipToPage, narrationOn, narrationSupported, page]);
+
+  const handleToggleAutoPlay = () => {
+    if (autoPlay) {
+      setAutoPlay(false);
+      setAutoProgress(0);
+      return;
+    }
+    if (page >= book.pages.length) {
+      flipToPage(1, true);
+    }
+    setAutoProgress(0);
+    setAutoPlay(true);
+  };
+
+  const handleToggleFullscreen = useCallback(async () => {
+    const el = stageRef.current;
+    if (!el || typeof el.requestFullscreen !== 'function') return;
+    try {
+      if (document.fullscreenElement === el) {
+        await document.exitFullscreen();
+      } else {
+        await el.requestFullscreen();
+      }
+    } catch {
+      // 无头或受限环境可能拒绝全屏请求。
+    }
+  }, []);
+
+  const restorePageVA = useCallback(() => {
+    setSessionState((prev) => ({
+      session,
+      page: prev.session === session ? prev.page : 1,
+      manualVA: null,
+      noticeDismissed: prev.session === session ? prev.noticeDismissed : false,
+    }));
+  }, [session]);
+
+  const setManualVA = useCallback(
+    (nextV: number, nextA: number) => {
+      setSessionState((prev) => ({
+        session,
+        page: prev.session === session ? prev.page : 1,
+        manualVA: { valence: nextV, arousal: nextA },
+        noticeDismissed: prev.session === session ? prev.noticeDismissed : false,
+      }));
+    },
+    [session],
+  );
+
+  // 键盘快捷键：←/→ 翻页，Space 暂停/继续，1–4 跳页，R 恢复本页情绪，F 全屏。
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -152,17 +268,31 @@ export function ReaderView({
       ) {
         return;
       }
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+
       if (event.key === 'ArrowLeft') {
         event.preventDefault();
         goPrev();
       } else if (event.key === 'ArrowRight') {
         event.preventDefault();
         goNext();
+      } else if (event.key === ' ') {
+        event.preventDefault();
+        setPaused((prev) => !prev);
+      } else if (event.key === 'r' || event.key === 'R') {
+        event.preventDefault();
+        restorePageVA();
+      } else if (event.key === 'f' || event.key === 'F') {
+        event.preventDefault();
+        void handleToggleFullscreen();
+      } else if (event.key >= '1' && event.key <= String(Math.min(9, book.pages.length))) {
+        event.preventDefault();
+        flipToPage(Number(event.key));
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [goNext, goPrev]);
+  }, [book.pages.length, flipToPage, goNext, goPrev, handleToggleFullscreen, restorePageVA]);
 
   const handleToggleAudio = async () => {
     if (!audioRef.current) {
@@ -189,22 +319,9 @@ export function ReaderView({
     }
   };
 
-  const handleToggleFullscreen = async () => {
-    const el = stageRef.current;
-    if (!el || typeof el.requestFullscreen !== 'function') return;
-    try {
-      if (document.fullscreenElement === el) {
-        await document.exitFullscreen();
-      } else {
-        await el.requestFullscreen();
-      }
-    } catch {
-      // Ignore fullscreen rejection in headless or restricted environments.
-    }
-  };
-
-  const handleFpsSample = useCallback((fps: number, frameMs: number) => {
-    setFpsSample({ fps, frameMs });
+  const handleMetricsSample = useCallback((sample: StageMetrics) => {
+    setMetrics(sample);
+    setHasMetrics(true);
   }, []);
 
   const curatedSwitcher = useMemo(() => {
@@ -212,10 +329,7 @@ export function ReaderView({
     return CURATED_PRESET_IDS.map((id) => {
       const fallback = getPresetCardMeta(id, false);
       const summary = summaryMap.get(id);
-      return {
-        id,
-        title: summary?.title ?? fallback.title,
-      };
+      return { id, title: summary?.title ?? fallback.title };
     });
   }, [presets]);
 
@@ -237,7 +351,7 @@ export function ReaderView({
           </button>
         </div>
 
-        <div className="reader-toolbar__switcher" role="group" aria-label="快捷切换预设绘本">
+        <div className="reader-toolbar__switcher" role="group" aria-label="切换预设绘本">
           {curatedSwitcher.map((item) => (
             <button
               key={item.id}
@@ -301,11 +415,21 @@ export function ReaderView({
             paused={paused}
             measureFps={inspectorOpen}
             stageRef={stageRef}
-            onFpsSample={handleFpsSample}
+            onMetricsSample={handleMetricsSample}
+            onPointerOffset={setPointerOffset}
             onWebGLFallbackChange={setWebglFallback}
             onPrevPage={goPrev}
             onNextPage={goNext}
           />
+
+          {autoPlay && (
+            <div className="autoplay-bar" aria-label="自动放映进度">
+              <div
+                className="autoplay-bar__fill"
+                style={{ width: `${(autoProgress * 100).toFixed(1)}%` }}
+              />
+            </div>
+          )}
 
           <div className="stage-progress" role="tablist" aria-label="四阶段阅读进度">
             {book.pages.map((item) => {
@@ -318,7 +442,7 @@ export function ReaderView({
                   role="tab"
                   aria-selected={isCurrent}
                   className={`stage-step${isCurrent ? ' is-current' : isDone ? ' is-done' : ''}`}
-                  onClick={() => goToPage(item.page)}
+                  onClick={() => flipToPage(item.page)}
                 >
                   <span>
                     {item.page} {item.stage}
@@ -377,10 +501,12 @@ export function ReaderView({
               </div>
             </div>
 
-            <p className="story-card__text">{currentPage.text}</p>
+            <p key={`${book.id}-${currentPage.page}`} className="story-card__text">
+              {currentPage.text}
+            </p>
 
             <p className="story-card__book-meta">
-              《{book.title}》 · {book.theme}
+              《{book.title}》 · {book.theme} · 快捷键 ← → / 1–4 / Space / R / F
             </p>
           </article>
 
@@ -408,6 +534,15 @@ export function ReaderView({
 
               <button
                 type="button"
+                className={`toggle-btn${autoPlay ? ' is-active' : ''}`}
+                aria-pressed={autoPlay}
+                onClick={handleToggleAutoPlay}
+              >
+                {autoPlay ? '停止放映' : '自动放映'}
+              </button>
+
+              <button
+                type="button"
                 className={`toggle-btn${paused ? ' is-active' : ''}`}
                 aria-pressed={paused}
                 onClick={() => setPaused((prev) => !prev)}
@@ -418,7 +553,7 @@ export function ReaderView({
 
             {!narrationSupported && (
               <p className="metric-sub" style={{ margin: '-8px 0 12px' }}>
-                当前浏览器环境未提供语音朗读接口
+                当前浏览器未提供语音朗读接口
               </p>
             )}
 
@@ -430,14 +565,7 @@ export function ReaderView({
                 type="button"
                 className="btn btn--ghost btn--sm"
                 disabled={!isManualVA}
-                onClick={() =>
-                  setSessionState((prev) => ({
-                    session,
-                    page: prev.session === session ? prev.page : 1,
-                    manualVA: null,
-                    noticeDismissed: prev.session === session ? prev.noticeDismissed : false,
-                  }))
-                }
+                onClick={restorePageVA}
               >
                 恢复本页情绪
               </button>
@@ -447,14 +575,7 @@ export function ReaderView({
               compact
               valence={effectiveVA.valence}
               arousal={effectiveVA.arousal}
-              onChange={(nextV, nextA) =>
-                setSessionState((prev) => ({
-                  session,
-                  page: prev.session === session ? prev.page : 1,
-                  manualVA: { valence: nextV, arousal: nextA },
-                  noticeDismissed: prev.session === session ? prev.noticeDismissed : false,
-                }))
-              }
+              onChange={setManualVA}
             />
           </section>
         </aside>
@@ -466,10 +587,16 @@ export function ReaderView({
         currentPage={currentPage}
         valence={effectiveVA.valence}
         arousal={effectiveVA.arousal}
-        fps={fpsSample.fps}
-        frameMs={fpsSample.frameMs}
+        fps={hasMetrics ? metrics.fps : null}
+        frameMs={hasMetrics ? metrics.frameMs : null}
+        frameHistory={metrics.frameHistory}
+        canvasWidth={metrics.canvasWidth}
+        canvasHeight={metrics.canvasHeight}
+        dpr={metrics.dpr}
+        pointerOffset={pointerOffset}
         paused={paused}
         webglFallback={webglFallback}
+        onApplySnapshot={setManualVA}
       />
     </div>
   );

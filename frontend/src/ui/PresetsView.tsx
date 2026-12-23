@@ -40,14 +40,12 @@ function PresetCard({
     setOffset({ x, y });
   };
 
-  const handleLeave = () => setOffset(null);
-
   return (
     <article className="preset-card">
       <div
         className="preset-card__cover"
         onPointerMove={handleMove}
-        onPointerLeave={handleLeave}
+        onPointerLeave={() => setOffset(null)}
         style={{ backgroundColor: meta.stageColors[0] ?? '#E9E0D3' }}
       >
         <img
@@ -130,7 +128,7 @@ function PresetCard({
             aria-busy={loading}
             onClick={onOpen}
           >
-            {loading ? '正在翻开…' : '翻开立体书'}
+            {loading ? '正在打开…' : '翻开立体书'}
           </button>
         </div>
       </div>
@@ -165,9 +163,9 @@ export function PresetsView({
     <div className="presets-view">
       <header className="presets-header">
         <p className="home-eyebrow">离线典藏</p>
-        <h1 className="section-title">三套纸艺光景，陪伴不同的心境</h1>
+        <h1 className="section-title">三套纸艺绘本，照看不同的心境</h1>
         <p className="section-sub">
-          将指针轻移过封面即可感受前、中、后三层纸艺的 2.5D 景深错位。每套绘本均包含「共情 → 接纳 → 转化 → 希望」四页情绪与色彩过渡。
+          指针滑过封面可以看到前、中、后三层纸片的视差错位。每套绘本都有「共情 → 接纳 → 转化 → 希望」四页色彩过渡。
         </p>
       </header>
 
@@ -186,8 +184,8 @@ export function PresetsView({
       <footer className="presets-footnote">
         <span>
           {fromApi
-            ? `已同步后端预设目录（共 ${presets.length} 套可用）`
-            : '当前未连接到后端预设接口，已自动呈现内置离线典藏'}
+            ? `已同步后端预设目录（共 ${presets.length} 套）`
+            : '当前未连上后端接口，展示内置离线典藏'}
         </span>
 
         {mockSummary && (
