@@ -66,6 +66,8 @@ export function BookStage({
   const latestVARef = useRef({ valence, arousal });
   const latestPausedRef = useRef<boolean>(paused);
   const swipeRef = useRef<{ pointerId: number; startX: number; startY: number } | null>(null);
+  const touchSwipeRef = useRef<{ startX: number; startY: number } | null>(null);
+  const lastSwipeFlipRef = useRef<number>(0);
   const lastPointerEmitRef = useRef<number>(0);
 
   const [webglFallback, setWebglFallback] = useState(false);
@@ -219,6 +221,18 @@ export function BookStage({
     setHintDismissed((prev) => (prev ? prev : true));
   }, []);
 
+  const triggerSwipeFlip = useCallback(
+    (dx: number, dy: number) => {
+      if (Math.abs(dx) < 48 || Math.abs(dx) <= Math.abs(dy) * 1.4) return;
+      const now = Date.now();
+      if (now - lastSwipeFlipRef.current < 260) return;
+      lastSwipeFlipRef.current = now;
+      if (dx < 0) onNextPage?.();
+      else onPrevPage?.();
+    },
+    [onNextPage, onPrevPage],
+  );
+
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     dismissHint();
     if (event.pointerType === 'touch') {
@@ -261,13 +275,22 @@ export function BookStage({
     const start = swipeRef.current;
     if (!start || start.pointerId !== event.pointerId) return;
     swipeRef.current = null;
+    triggerSwipeFlip(event.clientX - start.startX, event.clientY - start.startY);
+  };
 
-    const dx = event.clientX - start.startX;
-    const dy = event.clientY - start.startY;
-    if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-      if (dx < 0) onNextPage?.();
-      else onPrevPage?.();
-    }
+  const handleTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
+    dismissHint();
+    const touch = event.changedTouches[0];
+    if (!touch) return;
+    touchSwipeRef.current = { startX: touch.clientX, startY: touch.clientY };
+  };
+
+  const handleTouchEnd = (event: React.TouchEvent<HTMLDivElement>) => {
+    const start = touchSwipeRef.current;
+    touchSwipeRef.current = null;
+    const touch = event.changedTouches[0];
+    if (!start || !touch) return;
+    triggerSwipeFlip(touch.clientX - start.startX, touch.clientY - start.startY);
   };
 
   const toggleFullscreen = async () => {
@@ -303,6 +326,11 @@ export function BookStage({
         onPointerUp={handlePointerUp}
         onPointerCancel={() => {
           swipeRef.current = null;
+        }}
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={() => {
+          touchSwipeRef.current = null;
         }}
       >
         <div
@@ -358,7 +386,7 @@ export function BookStage({
           className={`book-stage__hint${hintDismissed ? ' is-hidden' : ''}`}
           aria-hidden={hintDismissed}
         >
-          移动指针感受 2.5D 景深 · ← → 翻页
+          移动指针感受立体视差 · ← → 翻页
         </div>
 
         {paused && (

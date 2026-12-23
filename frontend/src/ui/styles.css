@@ -1217,10 +1217,13 @@ a {
 .book-stage {
   position: relative;
   border-radius: 18px;
-  padding: 14px 14px 16px;
-  border: 1px solid rgba(122, 96, 66, 0.26);
-  background: linear-gradient(180deg, #fdfbf6 0%, #f4ede0 100%);
-  box-shadow: var(--shadow-book);
+  padding: 12px;
+  border: 1px solid rgba(122, 96, 66, 0.24);
+  background: linear-gradient(180deg, #fdfbf6 0%, #f5efe3 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(194, 152, 98, 0.24),
+    0 22px 46px -24px rgba(46, 35, 24, 0.3),
+    0 6px 16px -10px rgba(46, 35, 24, 0.14);
 }
 
 .book-stage__frame {
@@ -1231,32 +1234,23 @@ a {
   overflow: hidden;
   background-color: var(--page-bg);
   box-shadow:
-    inset 0 0 0 1px rgba(176, 134, 82, 0.24),
-    0 0 0 1px rgba(176, 134, 82, 0.22);
+    inset 0 0 0 1px rgba(176, 134, 82, 0.2),
+    0 0 0 1px rgba(176, 134, 82, 0.18);
   transition: background-color 0.9s ease;
   touch-action: pan-y;
 }
 
-/* 书脊中缝柔和光影折痕，不遮挡插画主体 */
+/* 极轻画框内影（中缝书脊由 WebGL 三维几何体真实绘制，此处不再叠加竖线） */
 .book-stage__frame::after {
   content: '';
   position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 50%;
-  width: 58px;
-  transform: translateX(-50%);
+  inset: 0;
   z-index: 4;
   pointer-events: none;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(42, 32, 22, 0.045) 36%,
-    rgba(42, 32, 22, 0.075) 48%,
-    rgba(255, 251, 244, 0.065) 52%,
-    rgba(42, 32, 22, 0.03) 64%,
-    transparent 100%
-  );
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 0 1px rgba(168, 128, 82, 0.16),
+    inset 0 10px 26px -20px rgba(42, 32, 22, 0.22);
 }
 
 .book-stage__canvas {
@@ -1591,9 +1585,9 @@ a {
   margin: 16px 0 0;
   padding-top: 12px;
   border-top: 1px solid var(--line);
-  font-size: 0.72rem;
-  letter-spacing: 0.01em;
-  line-height: 1.65;
+  font-size: 0.7rem;
+  letter-spacing: 0;
+  line-height: 1.6;
   color: var(--muted);
 }
 
@@ -2026,10 +2020,6 @@ a {
 
   .book-stage__frame {
     aspect-ratio: 4 / 3;
-  }
-
-  .book-stage__frame::after {
-    width: 36px;
   }
 
   .book-stage__hint {
