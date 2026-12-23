@@ -1,0 +1,224 @@
+import { useMemo } from 'react';
+import type { BookPage } from './types';
+
+export interface RenderInspectorProps {
+  open: boolean;
+  bookId: string;
+  currentPage: BookPage;
+  valence: number;
+  arousal: number;
+  fps: number | null;
+  frameMs: number | null;
+  paused: boolean;
+  webglFallback: boolean;
+}
+
+const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = clamp01((x - edge0) / (edge1 - edge0));
+  return t * t * (3 - 2 * t);
+}
+
+export function RenderInspector({
+  open,
+  bookId,
+  currentPage,
+  valence,
+  arousal,
+  fps,
+  frameMs,
+  paused,
+  webglFallback,
+}: RenderInspectorProps) {
+  const v = clamp01(valence);
+  const a = clamp01(arousal);
+
+  // Formulas strictly match frontend/src/graphics/shaders.ts and PopUpBookEngine.ts.
+  const metrics = useMemo(() => {
+    const tintR = 0.69 + (1.16 - 0.69) * v;
+    const tintG = 0.86 + (0.96 - 0.86) * v;
+    const tintB = 1.12 + (0.74 - 1.12) * v;
+    const glowPeak = 0.06 + 0.32 * v;
+    const glowFreq = 0.7 + 2.0 * a;
+    const mistBase = (1 - v) * 0.09;
+    const mistPeak = (1 - v) * 0.15;
+    const vignette = 0.12 + 0.42 * (1 - v) + 0.18 * a;
+    const morph = smoothstep(0.25, 0.75, v);
+    const particleAlphaPeak = 0.27 + 0.53 * a;
+    const particleSpeed = (0.12 + 0.48 * a) * (1.45 - 1.22 * v);
+
+    let particleMode = '过渡';
+    if (v <= 0.25) particleMode = '雨丝';
+    else if (v >= 0.75) particleMode = '光斑花瓣';
+
+    return {
+      tintR,
+      tintG,
+      tintB,
+      glowPeak,
+      glowFreq,
+      mistBase,
+      mistPeak,
+      vignette,
+      morph,
+      particleAlphaPeak,
+      particleSpeed,
+      particleMode,
+    };
+  }, [a, v]);
+
+  const depthUrl = currentPage.layers.find((layer) => Boolean(layer.depth_map_url))?.depth_map_url;
+
+  if (!open) return null;
+
+  const fpsDisplay = paused
+    ? '已暂停'
+    : webglFallback
+      ? '降级'
+      : fps !== null
+        ? `${fps} FPS`
+        : '采样中';
+
+  const frameDisplay = paused
+    ? '—'
+    : webglFallback
+      ? 'CSS 视差'
+      : frameMs !== null
+        ? `${frameMs.toFixed(1)} ms`
+        : '等待首帧';
+
+  const rows = [
+    {
+      label: '色温混合 (v)',
+      pct: v * 100,
+      value: v.toFixed(2),
+    },
+    {
+      label: '柔光权重峰值',
+      pct: (metrics.glowPeak / 0.38) * 100,
+      value: metrics.glowPeak.toFixed(3),
+    },
+    {
+      label: '薄雾系数基准',
+      pct: (metrics.mistBase / 0.09) * 100,
+      value: metrics.mistBase.toFixed(3),
+    },
+    {
+      label: '暗角边缘强度',
+      pct: Math.min(100, (metrics.vignette / 0.72) * 100),
+      value: metrics.vignette.toFixed(3),
+    },
+    {
+      label: `粒子·${metrics.particleMode}`,
+      pct: metrics.morph * 100,
+      value: metrics.morph.toFixed(2),
+    },
+  ];
+
+  return (
+    <section
+      className="inspector-panel"
+      aria-label="渲染参数透视面板"
+      aria-live="polite"
+    >
+      <div className="inspector-header">
+        <h3 className="inspector-title">渲染参数透视</h3>
+        <span className="va-mode-tag">
+          {webglFallback ? 'CSS 视差降级' : 'WebGL · 实时着色'} · {bookId} · 第 {currentPage.page} 页
+        </span>
+      </div>
+
+      <div className="inspector-grid">
+        <div>
+          <div className="inspector-metrics">
+            <div className="metric-item">
+              <span className="metric-label">实时帧率 / 帧耗时</span>
+              <span className="metric-value">{fpsDisplay}</span>
+              <span className="metric-sub">{frameDisplay}</span>
+            </div>
+
+            <div className="metric-item">
+              <span className="metric-label">当前页几何规格</span>
+              <span className="metric-value">19,200 三角面</span>
+              <span className="metric-sub">3 层 × 80×40 网格（9,963 顶点）</span>
+            </div>
+
+            <div className="metric-item">
+              <span className="metric-label">GPU 情绪粒子</span>
+              <span className="metric-value">150 颗 · {metrics.particleMode}</span>
+              <span className="metric-sub">
+                速率 {metrics.particleSpeed.toFixed(2)}× · α≤{metrics.particleAlphaPeak.toFixed(2)}
+              </span>
+            </div>
+
+            <div className="metric-item">
+              <span className="metric-label">色温乘子 RGB</span>
+              <span className="metric-value">
+                {metrics.tintR.toFixed(2)}, {metrics.tintG.toFixed(2)}, {metrics.tintB.toFixed(2)}
+              </span>
+              <span className="metric-sub">
+                呼吸频角 {metrics.glowFreq.toFixed(2)} rad/s · 薄雾峰值 {metrics.mistPeak.toFixed(3)}
+              </span>
+            </div>
+          </div>
+
+          <div className="shader-params">
+            {rows.map((row) => (
+              <div key={row.label} className="shader-param-row">
+                <span>{row.label}</span>
+                <div className="shader-param-bar" aria-hidden="true">
+                  <div
+                    className="shader-param-fill"
+                    style={{ width: `${Math.max(2, Math.min(100, row.pct)).toFixed(1)}%` }}
+                  />
+                </div>
+                <span className="va-slider__value">{row.value}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="inspector-layers">
+          <div className="metric-label">
+            当前页分层插画与灰度深度图（单层 relief 深度位移 ±0.0475 · 边缘 0.12 平滑衰减）
+          </div>
+          <div className="layer-thumbs">
+            {currentPage.layers.map((layer) => (
+              <figure
+                key={`${bookId}-${currentPage.page}-${layer.id}`}
+                className="layer-thumb"
+              >
+                <div className="layer-thumb__frame">
+                  <img
+                    className="layer-thumb__img"
+                    src={layer.image_url}
+                    alt={`第 ${currentPage.page} 页 ${layer.id} 分层插画`}
+                    loading="lazy"
+                  />
+                </div>
+                <figcaption className="layer-thumb__caption">
+                  {layer.id.toUpperCase()} · z={layer.z_depth.toFixed(1)}
+                </figcaption>
+              </figure>
+            ))}
+
+            {depthUrl && (
+              <figure className="layer-thumb">
+                <div className="layer-thumb__frame">
+                  <img
+                    className="layer-thumb__img layer-thumb__img--depth"
+                    src={depthUrl}
+                    alt={`第 ${currentPage.page} 页灰度深度图`}
+                    loading="lazy"
+                  />
+                </div>
+                <figcaption className="layer-thumb__caption">DEPTH · relief</figcaption>
+              </figure>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
