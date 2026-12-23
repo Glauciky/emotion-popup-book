@@ -12,11 +12,11 @@
 
 | 成员 | 独占目录 | 职责 |
 |---|---|---|
-| 队长（Antigravity Pro） | `frontend/src/ui/` | 疗愈 UI 与视觉总装 |
-| 队友 A（Codex） | `frontend/src/graphics/` | 2.5D 视差、翻页变形、情绪 Shader 与粒子 |
-| 队友 B（Codex） | `backend/`、`assets/presets/`、`tests/` | FastAPI 生成管线、离线预设包、契约校验 |
-| 队友 C（DSH + 人工） | `docs/` | 实验报告、PPT 文案、视频解说稿 |
-| 总管（Muse） | 根目录 `SPEC.md`、`STATUS.md`、`.gitignore`、`README.md`，Gate 2 导出 `docs/tech_notes.md` | 建骨架、定契约、审 PR、提炼文档 |
+| 队长（前端与集成） | `frontend/src/ui/` | 疗愈 UI 与视觉总装 |
+| 队友 A（图形渲染） | `frontend/src/graphics/` | 2.5D 视差、翻页变形、情绪 Shader 与粒子 |
+| 队友 B（后端与资源） | `backend/`、`assets/presets/`、`tests/` | FastAPI 生成管线、离线预设包、契约校验 |
+| 队友 C（文档与演示） | `docs/` | 实验报告、PPT 文案、视频解说稿 |
+| 项目统筹 | 根目录 `SPEC.md`、`STATUS.md`、`.gitignore`、`README.md`，Gate 2 导出 `docs/tech_notes.md` | 建骨架、定契约、审 PR、提炼文档 |
 
 - 每人只改自己独占目录下的文件；跨目录改动须先在群里说明、队长同意。
 - `SPEC.md` 任何人不得擅自改；要改先提给总管，总管改后通知全组。
@@ -169,4 +169,4 @@ Gate 0 返回 501；Gate 1 由队友 B 实现。
 - 切分支前先同步：`git checkout main && git pull origin main`，再 `git checkout -b feat/xxx`。
 - 提交前自查：`tests/test_contract.py` 全绿（队友 B 相关改动必跑）；控制台零报错。
 - 密钥：真实 API Key 只放本地 `.env`（已被 `.gitignore` 排除），绝不提交；只提交 `.env.example`。
-- 完工回执：每人完工后在 PR 描述里贴 AI 结尾的（改动文件列表、自测结果、是否符合 SPEC.md、风险）。
+- 完工回执：每人完工后在 PR 描述里附完工自查清单（改动文件列表、自测结果、是否符合 SPEC.md、已知风险）。
