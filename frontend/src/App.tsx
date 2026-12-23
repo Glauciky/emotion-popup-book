@@ -353,7 +353,6 @@ function AppContent() {
       <footer className="site-footer">
         <div className="site-footer__inner">
           <span>纸间光景 · 2.5D 动态立体绘本</span>
-          <span>计算机图形学课程项目 · 支持离线典藏与云端接口</span>
         </div>
       </footer>
     </div>
