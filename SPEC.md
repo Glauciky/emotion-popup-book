@@ -169,4 +169,4 @@ Gate 0 返回 501；Gate 1 由队友 B 实现。
 - 切分支前先同步：`git checkout main && git pull origin main`，再 `git checkout -b feat/xxx`。
 - 提交前自查：`tests/test_contract.py` 全绿（队友 B 相关改动必跑）；控制台零报错。
 - 密钥：真实 API Key 只放本地 `.env`（已被 `.gitignore` 排除），绝不提交；只提交 `.env.example`。
-- 完工回执：每人完工后在 PR 描述里附完工自查清单（改动文件列表、自测结果、是否符合 SPEC.md、风险）。
+- 完工回执：每人完工后在 PR 描述里附完工自查清单（改动文件列表、自测结果、是否符合 SPEC.md、已知风险）。

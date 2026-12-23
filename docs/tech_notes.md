@@ -1,12 +1,12 @@
 # 情绪疗愈 2.5D 动态立体绘本生成系统 —— 技术架构与核心算法说明
 
-> 本文档依据仓库源码核对整理，覆盖系统总体架构、核心计算机图形学算法、后端生成管线与图像处理算法、前端疗愈交互与多模态融合架构，以及实测验证结果与本地运行说明。
+> 本文档依据仓库源码整理，覆盖系统总体架构、核心计算机图形学算法、后端分层处理管线、前端交互与视听反馈实现、实测结果与本地运行说明，以及关键工程权衡记录。
 
 ---
 
 ## 1. 系统总体架构与模块划分
 
-系统采用前后端分离、同源 API 代理与离线兜底并行的轻量架构，面向普通笔记本与移动端浏览器运行，不依赖高端独立显卡。用户从情绪倾诉或离线典藏出发，进入基于 WebGL（Three.js）的 4 页（`共情` → `接纳` → `转化` → `希望`）2.5D 动态立体绘本阅读舞台，并与情绪驱动的视觉着色、GPU 粒子、Web Audio 合成环境音及浏览器语音旁白联动。
+系统采用前后端分离、同源 API 代理与离线兜底并行的轻量架构，面向普通笔记本与移动端浏览器运行，不依赖高端独立显卡。用户从情绪倾诉或离线典藏出发，进入基于 WebGL（Three.js）的 4 页（`共情` → `接纳` → `转化` → `希望`）2.5D 动态立体绘本阅读舞台，并与情绪驱动的视觉着色、GPU 粒子、Web Audio 实时环境音及浏览器语音旁白联动。
 
 ### 1.1 系统架构图
 
@@ -17,8 +17,8 @@ flowchart TD
         UI_Presets["典藏页：离线预设（PresetsView）"]
         UI_Reader["阅读页：立体书舞台与控制（ReaderView）"]
         UI_VA["2D VA 情绪画板（EmotionPad）"]
-        UI_Media["多模态反馈（Web Audio 合成 / Web Speech 旁白）"]
-        UI_Fallback["离线智能匹配与回落策略"]
+        UI_Media["视听反馈（Web Audio 合成 / Web Speech 旁白）"]
+        UI_Fallback["离线绘本回落策略"]
         Engine["PopUpBookEngine（Three.js WebGL 渲染引擎）"]
         Shaders["自定义 GLSL Shader（纸张视差/翻页 + 150 GPU 粒子）"]
         Engine --> Shaders
@@ -265,7 +265,7 @@ sequenceDiagram
     F->>C: 读取 backend/.env 与环境变量
     alt 未配置 LLM_API_KEY 或 IMAGE_API_KEY
         F-->>U: 503 未配置云端生成 API Key
-        U->>U: matchOfflinePreset 智能匹配本地主题
+        U->>U: matchOfflinePreset 匹配本地主题
         U->>F: 回落调用 GET /api/presets/{matched_id}（离线则用打包资源）
     else 已配置完整密钥
         C->>S: POST /chat/completions 生成 4 页分镜 JSON
@@ -354,34 +354,38 @@ sequenceDiagram
 
 ---
 
-## 4. 前端疗愈交互与多模态融合架构
+## 4. 交互界面与视听反馈实现
 
-前端交互层位于 [index.html](../frontend/index.html)、[App.tsx](../frontend/src/App.tsx) 与 `frontend/src/ui/` 目录，在严格不改动 `PopUpBookEngine` 签名的前提下完成三页式疗愈体验、二维情绪控制、Web Audio 实时合成、浏览器语音旁白及离线智能回落。
+前端交互层位于 [index.html](../frontend/index.html)、[App.tsx](../frontend/src/App.tsx) 与 `frontend/src/ui/` 目录，在严格不改动 `PopUpBookEngine` 签名的前提下实现三页式阅读交互、二维情绪控制、Web Audio 实时合成、浏览器语音旁白及离线绘本回落策略。
 
 ### 4.1 三页架构与引擎生命周期封装
 
-- **入口与路由同步**：`index.html` 设置标题“纸间光景 · 情绪疗愈 2.5D 动态立体绘本”、主题色 `#F6F2E9` 及内联 SVG 翻开书本图标。`App.tsx` 顶层包裹 `ErrorBoundary` 防止运行时白屏，维护 `home`、`presets`、`reader` 三视图与 URL Hash（`#/`、`#/presets`、`#/read/<id>`）双向同步，支持直接带 ID 刷新进入。启动时并行调用 `checkHealth()` 与 `fetchPresets()`，并在顶部导航栏呈现 `服务已连接` / `离线模式` 状态标签。阅读模式下根容器 `.app-shell--reader` 动态绑定 `--page-bg` 与 `--page-accent`，通过 `0.9s ease` 产生柔和的页面光色晕染过渡。
-- **情绪倾诉首页（`HomeView.tsx`）**：两栏暖纸布局，左侧提供 `1–500` 字情绪输入框与字数统计、3 条一键填入心情例句（焦虑/孤独/低落），右侧嵌入 `EmotionPad`；主按钮调用 `generateBookOrFallback()` 提交请求，底部列出 3 套离线典藏快捷入口卡片（后端封面图加载失败时经 `onError` 自动回退至前端预打包图片）。
+- **入口与路由同步**：`index.html` 设置标题“纸间光景 · 情绪疗愈 2.5D 动态立体绘本”、主题色 `#F6F2E9` 及内联 SVG 翻开书本图标。`App.tsx` 顶层包裹 `ErrorBoundary` 防止运行时白屏，维护 `home`、`presets`、`reader` 三视图与 URL Hash（`#/`、`#/presets`、`#/read/<id>`）双向同步，支持直接带 ID 刷新进入。启动时并行调用 `checkHealth()` 与 `fetchPresets()`，并在顶部导航栏呈现 `服务已连接` / `离线模式` 状态标签。阅读模式下根容器 `.app-shell--reader` 动态绑定 `--page-bg` 与 `--page-accent`，触发多层水彩晕染与 `0.9s ease` 过渡。
+- **情绪倾诉首页（`HomeView.tsx`）**：两栏暖纸布局，左侧提供 `1–500` 字情绪输入框与字数统计、3 条可点选的心情例句（焦虑/孤独/低落），右侧嵌入 `EmotionPad`；主按钮调用 `generateBookOrFallback()` 提交请求，底部列出 3 套离线典藏快捷入口卡片（后端封面图加载失败时经 `onError` 自动回退至前端预打包图片）。
 - **离线典藏页（`PresetsView.tsx`）**：展示 `breath`、`harbor`、`sunshower` 三套精选绘本。封面由真实 `p4_bg.png`、`p4_mg.png`、`p4_fg.png` 叠合而成，指针移动时按三层不同位移系数（`4/3 px`、`9/6 px`、`16/10 px`）及缩放（`1.05 / 1.07 / 1.09`）实现轻量 CSS 2.5D 视差；卡片内置四阶段色彩演变条与导语。若 `/api/presets` 返回了 `mock_book`，页脚低调提供打开开发示例绘本的入口。
-- **立体阅读页（`ReaderView.tsx`）**：顶部工具栏集成返回典藏、三套预设快捷切换、参数透视开关与全屏按钮；会话含 `notice` 时展示可关闭的暖米色提示条 `.notice-banner`。主体左侧放置 `BookStage`、四阶段可点击进度条与上/下一页按钮（支持 `ArrowLeft` / `ArrowRight` 键盘翻页，编辑输入框时忽略），右侧为衬线故事卡片、多模态控制区与紧凑版 `EmotionPad`。
-- **渲染引擎安全封装（`BookStage.tsx`）**：挂载时仅构造一次 `new PopUpBookEngine(container, initialBook)`（构造函数内部已调用 `loadBook`），切换绘本时复用 `loadBook()` 不重建 WebGL 上下文，`page`、`va`、`paused` 变化分别同步 `goToPage()`、`setEmotionVA()`、`stop()`/`start()`；兼容 React 19 StrictMode，卸载时执行 `stop()` 与 `dispose()`。启动前执行 `canUseWebGL()` 能力检测并包裹 `try/catch`，若环境不支持 WebGL 则自动降级为 CSS 多层 2.5D 视差与冷暖渐变叠加舞台。
+- **立体阅读页（`ReaderView.tsx`）**：顶部工具栏集成返回典藏、三套预设快捷切换、参数透视开关与全屏按钮；会话含 `notice` 时展示可关闭的暖米色提示条 `.notice-banner`。主体左侧放置 `BookStage`、四阶段书签式进度条与上/下一页按钮，右侧为衬线故事卡片（换页更新 `key` 触发 `0.34 s` 的 `story-page-in` 淡入微上浮动画）、`2×2` 音画与放映控制区以及紧凑版 `EmotionPad`。
+  - **自动放映**：开启后每页停留约 `7000 ms`（底部显示 `.autoplay-bar` 细进度条）；若同时开启旁白，则等待朗读结束后再停留 `1000 ms`（最长 `15000 ms` 兜底）；到第 4 页、手动翻页或切换绘本时自动结束。
+  - **完整快捷键**：`←` / `→` 翻页、`Space` 暂停或继续渲染、`1`–`4` 跳转对应阶段页、`R` 恢复本页默认情绪、`F` 切换全屏（输入框聚焦或按下修饰键时自动忽略）。
+- **渲染引擎安全封装（`BookStage.tsx`）**：挂载时仅构造一次 `new PopUpBookEngine(container, initialBook)`（构造函数内部已调用 `loadBook`），切换绘本时复用 `loadBook()` 不重建 WebGL 上下文，`page`、`va`、`paused` 变化分别同步 `goToPage()`、`setEmotionVA()`、`stop()`/`start()`；兼容 React 19 StrictMode，卸载时执行 `stop()` 与 `dispose()`。启动前执行 `canUseWebGL()` 能力检测并包裹 `try/catch`，不支持 WebGL 时降级为 CSS 多层 2.5D 视差与冷暖渐变叠加舞台。
+  - **提示淡出与全屏放映 HUD**：操作提示条在指针首次移入画布或 `3.5 s` 后自动淡出，避免长时间遮挡画面左下角；进入全屏模式时在舞台底部呈现半透明 `.book-stage__fs-hud` 放映条，展示当前页码/阶段、诗句、上一页/下一页与退出全屏按钮（非全屏默认隐藏）。
 
 ### 4.2 Russell 2D VA 情绪画板与联动机制
 
 `EmotionPad.tsx` 提供可交互的二维效价-唤醒度坐标面板：
 
-- 四象限标注为 `焦虑紧绷`（左上）、`明朗雀跃`（右上）、`低落孤单`（左下）、`宁静安稳`（右下）。
+- 四象限标注为 `焦虑紧绷`（左上）、`明朗雀跃`（右上）、`低落孤单`（左下）、`宁静安稳`（右下）。角标缩小至 `0.66rem`（紧凑模式 `0.62rem`）并贴边外移（`z-index: 1`），拖拽圆点置于 `z-index: 3`，确保在 `V 0.21, A 0.85` 等角落坐标时文字与圆点互不遮挡。
 - 交互区采用 Pointer Events + `setPointerCapture` + `touchAction: 'none'`，兼顾鼠标与触控屏拖拽，坐标量化至 `0.00–1.00`（步进 `0.01`），与下方 `效价 Valence`、`唤醒度 Arousal` 滑块保持 1:1 双向同步。
 - `describeEmotionAtmosphere()` 将坐标映射为 9 段中文氛围描述（如 `细雨微凉 · 紧绷`、`深蓝夜海 · 孤单`、`晴日纸窗 · 明朗`、`暖阳花瓣 · 轻盈`）。
-- 阅读页采用 `compact` 紧凑模式并标注 `跟随本页` / `手动调节` 状态，支持一键 `恢复本页情绪`；翻页时自动恢复为目标页默认 VA，手动拖拽时实时联动 WebGL 着色器、GPU 粒子、`HealingAudioEngine` 音色与 `RenderInspector` 面板指标。
+- 阅读页采用 `compact` 紧凑模式并标注 `跟随本页` / `手动调节` 状态，可点按 `恢复本页情绪`；翻页时自动恢复为目标页默认 VA，手动拖拽时实时联动 WebGL 着色器、GPU 粒子、`HealingAudioEngine` 音色与 `RenderInspector` 面板指标。
 
-### 4.3 Web Audio API 情绪自适应环境音合成
+### 4.3 Web Audio API 情绪自适应环境音与翻页音效
 
 `audioEngine.ts` 实现零外部音频依赖的 `HealingAudioEngine`，所有 Web Audio API 调用均以 `try/catch` 保护无音频上下文环境：
 
 - **粉红噪声雨/风双层**：启动时生成 4 秒双声道循环粉红噪声（Paul Kellet 滤波系数）。一路经 `bandpass`（`1450 Hz`, `Q=0.65`）模拟细雨声，增益目标为 `max(0.012, (1 - v) * (0.26 + 0.12a))`；另一路经 `lowpass`（截止频率 `260 + 340v + 180a Hz`, `Q=0.9`）叠加 `0.09 Hz` 正弦 LFO（深度 `140`）模拟起伏暖风，增益为 `0.06 + 0.18v + 0.04a`。
 - **双和弦衬底交叉淡化**：使用交替的正弦波与三角波（微幅失谐 `detune`）构建两组四音和弦，低效价偏向 `Dm9 / Am7` 色彩（`146.83 / 220.0 / 261.63 / 329.63 Hz`），高效价经正余弦等功率权重 `cos(v·π/2)` / `sin(v·π/2)` 交叉淡化至明亮 `Cmaj9`（`130.81 / 196.0 / 246.94 / 293.66 Hz`），经低通滤波（`480 + 520v + 260a Hz`）柔化。
 - **八音盒钟琴拨奏与延时尾音**：低效价（`v < 0.48`）取小调/五声音阶，高效价（`v >= 0.48`）切至利底亚音阶（`v > 0.68` 时随机升八度）；单音由基频正弦波与泛音三角波叠加（`0.045 s` 起音、`2.4 s` 指数衰减），送入 `0.42 s` 延时 / `1800 Hz` 低通反馈环路（反馈增益 `0.32`，湿声 `0.28`）。拨奏疏密随唤醒度动态调节：`baseMs = 3100 - 1950 * a` 加随机抖动（最小间隔 `850 ms`）。
+- **卡纸翻页音效（`playPageTurnSound()`）**：翻页且疗愈音乐处于开启状态时，复用内部 4 秒粉红噪声缓冲随机片段，经 `bandpass`（`Q = 1.1`）在 `260 ms` 内完成中心频率扫频（`900 Hz` → `0.11 s` 升至 `2300 Hz` → `0.26 s` 回落至 `750 Hz`），配合轻柔包络（峰值增益 `0.11`，衰减至 `0.0001`）模拟厚卡纸摩挲声；仅在 `ctx.state === 'running'` 且未释放时播放。
 - **防爆音控制与回收**：启动时 `0.8 s` 线性淡入至主增益 `0.24`；停止时 `0.4 s` 线性淡出至 `0.0001`，`450 ms` 后挂起上下文；`dispose()` 清除定时器并关闭音频上下文。
 
 ### 4.4 Web Speech API 中文旁白
@@ -392,31 +396,34 @@ sequenceDiagram
 - 音色匹配优先级为 `zh-cn` → `zh-hans` → 任意 `zh` 前缀；默认 `rate = 0.88`、`pitch = 1.02` 以保持温和舒缓语速。
 - 每次播报前调用 `synth.cancel()` 清除旧队列；开启旁白后切换页面自动朗读新页文案，退出阅读页时自动取消朗读。
 
-### 4.5 503 与离线智能匹配回落机制
+### 4.5 503 与离线绘本回落策略
 
 `api.ts` 严格只请求同源相对路径 `/api/...`，并为每类请求设置 `AbortController` 超时（健康检查 `3 s`、预设列表 `4 s`、单本预设 `6 s`、在线生成 `90 s`）。所有接口返回的绘本对象均通过 `isValidBookDef()` 客户端结构校验（4 页、`共情→接纳→转化→希望`、每页 3 层、`#RRGGBB` 色板与 `[0, 1]` VA）。
 
 当 `POST /api/generate` 返回 `503`（未配置云端密钥）、`501`、`502`、`504`、`422` 或出现网络异常时，`generateBookOrFallback()` 不会抛错导致白屏，而是执行双级回落：
 
-1. **主题智能匹配（`offlinePresets.ts` `matchOfflinePreset`）**：
+1. **主题关键词与坐标匹配（`offlinePresets.ts` `matchOfflinePreset`）**：
    - 优先关键词正则匹配：`breath`（`焦虑|紧张|压力|考试|失眠|睡不着|急|催|慌|喘|心跳|工作|作业|ddl|赶`）、`harbor`（`孤独|孤单|寂寞|一个人|想家|深夜|冷清|空虚|没人|安静|失联|漂泊`）、`sunshower`（`难过|委屈|失落|哭|雨|低落|疲惫|累|伤心|沮丧|郁闷|放晴|阴天`）。
    - 无关键词命中时按 VA 坐标回退：`arousal >= 0.58 && valence < 0.6` 归入 `breath`，`arousal < 0.45 && valence < 0.6` 归入 `harbor`，其余默认 `sunshower`。
 2. **数据源降级与透明提示**：匹配主题 ID 后仍优先调用 `fetchPresetBook(matched.id)` 拉取后端预设；若后端不可达，则回退至 Vite `import.meta.glob('../../../assets/presets/*/layers/*.png', { eager: true, query: '?url', import: 'default' })` 预打包的本地静态资源并深拷贝改写 `BookDef`。阅读页顶部通过温和提示条如实区分“未配置密钥 / 上游超时 / 服务离线”等回落原因。
 
 ### 4.6 渲染参数透视面板
 
-`RenderInspector.tsx` 默认收起以保持疗愈阅读沉浸感，点击“渲染参数透视”后展开并开启 `BookStage` 的按需 `requestAnimationFrame` 采样（24 帧滑动平均，每 `450 ms` 回调一次；收起或暂停渲染时自动停止采样）。面板展示内容严格对齐 [shaders.ts](../frontend/src/graphics/shaders.ts) 与 [PopUpBookEngine.ts](../frontend/src/graphics/PopUpBookEngine.ts)：
+`RenderInspector.tsx` 默认收起以保持阅读沉浸感，点击“渲染参数透视”后展开并开启 `BookStage` 的按需 `requestAnimationFrame` 采样（最近 `48` 帧滑动窗口，每 `420 ms` 回调一次 `StageMetrics`；收起或暂停渲染时自动停止采样）。面板内容严格对齐 [shaders.ts](../frontend/src/graphics/shaders.ts) 与 [PopUpBookEngine.ts](../frontend/src/graphics/PopUpBookEngine.ts)：
 
-- 实时 FPS、帧耗时（ms）及当前页几何规模（`3 层 × 80×40 网格 = 9,963 顶点 / 19,200 三角面`）。
-- `150` 颗 GPU 粒子实时状态（`v <= 0.25` 为`雨丝`、`v >= 0.75` 为`光斑花瓣`、区间内为`过渡`）、粒子速率系数与最大透明度峰值。
-- 色温乘子 RGB、柔光权重峰值、呼吸频角、薄雾基准/峰值、暗角强度进度条，以及当前页 `bg`、`mg`、`fg` 与灰度 `depth` 深度图实时缩略图。
+- **上下文与画布芯片**：真实读取并展示 `WebGL 2`（或 `CSS 视差降级`）、画布物理像素尺寸 `width × height` 与当前 `DPR`。
+- **实时性能与几何指标**：FPS、帧耗时（ms）、几何规格（`3 层 × 80×40 网格 = 9,963 顶点 / 19,200 三角面`）与 `150` 颗 GPU 粒子实时状态（`v <= 0.25` 为`雨丝`、`v >= 0.75` 为`光斑花瓣`、区间内为`过渡`）、速率系数、透明度峰值、色温乘子 RGB、呼吸频角与薄雾峰值。
+- **48 帧耗时折线图（纯 SVG）**：绘制最近 `48` 帧渲染耗时曲线与 `16.7 ms`（60 FPS 基准）参考虚线，直观观察软件渲染与硬件渲染的帧率稳定性。
+- **2.5D Z-Depth 侧视剖面图（纯 SVG）**：低频节流（`65 ms`）接收舞台指针偏移 `pointerOffset.x`，按正交斜切方向 `shift = -pointerOffset.x * 16` 与深度权重 `z ∈ {0.0, 0.5, 1.0}` 实时微动 `bg`、`mg`、`fg` 三层竖线与投影连线。
+- **3 组情绪着色对照快照**：提供 `冷雨 · 低效价 (0.15, 0.80)`、`微光 · 过渡 (0.50, 0.45)` 与 `暖阳 · 花瓣 (0.90, 0.35)` 快速切换按钮，便于在演示中连续观察色温、柔光、薄雾与粒子形态切换，底部附当前页 `bg`、`mg`、`fg` 与灰度 `depth` 深度图缩略图。
 
-### 4.7 纸艺视觉体系与移动端适配
+### 4.7 纸艺装帧视觉体系与移动端适配
 
-`styles.css` 以棉纸底 `#f6f2e9`、深棉纸 `#ede7da`、象牙卡片 `#fcf9f3`、墨炭 `#2a2520`、胡桃灰 `#6b6156`、鼠尾草绿 `#3c6358` 与暖陶琥珀 `#c27a4e` 构建温暖低饱和的纸艺博物馆视觉，背景叠加透明度 `0.035` 的内联 SVG `feTurbulence` 纸纤维纹理，全站采用本地中文字体栈（避免外部字体加载阻塞）。
+`styles.css` 以棉纸底 `#f6f2e9`、深棉纸 `#ede7da`、象牙卡片 `#fcf9f3`、墨炭 `#2a2520`、胡桃灰 `#6b6156`、鼠尾草绿 `#3c6358` 与暖陶琥珀 `#c27a4e` 构建温暖低饱和的纸艺出版物视觉，背景叠加透明度 `0.038` 的 `200×200` 内联 SVG `feTurbulence`（`baseFrequency="0.78"`）纸纤维肌理；故事卡与控制卡采用微透羊皮纸玻璃质感（`backdrop-filter: blur(12px)`），全站采用本地中文字体栈（避免外部字体加载阻塞）。
 
+- **实体立体书装帧**：`.book-stage` 设计暖白卡纸裱框、细暖金内衬线与三层错落纸页叠边厚度阴影；`.book-stage__frame::after` 在正中叠加柔和书脊中缝折痕（移动端收窄至 `36px`）；典藏页与首页封面（`.preset-card__cover::after`、`.quick-preset-card__thumb::after`）左侧添加书脊压痕高光/暗线与悬停上浮阴影。
 - **防溢出与触控友好**：全局设置 `html, body { overflow-x: hidden; }` 及 `min-width: 0`，按钮、导航与滑块高度均保持 `>= 40px`；`BookStage` 支持移动端触控左右滑页（`pointerType === 'touch'` 且 `|dx| >= 48`、`|dx| > |dy| * 1.4`）。
-- **响应式断点**：`max-width: 960px` 将首页两栏、阅读两栏与透视面板转为单列，典藏网格转为双列；`max-width: 640px` 将导航条独立成行均分、控制按钮与预设卡单列堆叠、四阶段进度改为 `2×2` 网格、舞台比例切为 `4 / 3` 并隐藏桌面操作提示条。同时响应 `prefers-reduced-motion: reduce` 减弱过渡动效。
+- **响应式断点**：`max-width: 960px` 将首页两栏、阅读两栏与透视面板转为单列，典藏网格转为双列；`max-width: 640px` 将导航条独立成行均分、预设卡单列堆叠、控制按钮保持 `2×2` 网格、四阶段进度改为 `2×2` 网格、舞台比例切为 `4 / 3` 并隐藏桌面操作提示条。同时响应 `prefers-reduced-motion: reduce` 减弱过渡动效。
 
 ---
 
@@ -430,23 +437,22 @@ sequenceDiagram
 |---|---|---|
 | 运行环境 | Python `3.12.16` | `fastapi 0.163.2`、`uvicorn 0.54.0`、`pydantic 2.14.3`、`requests 2.34.2`、`Pillow 12.3.0`、`numpy 2.5.5` |
 | 前端与浏览器 | Vite `7.3.8` / React 19 / Three.js / TypeScript | Playwright Chromium `159.0.8154.6`（SwiftShader WebGL 2.0 / OpenGL ES 3.0） |
-| 前端类型检查与构建 | `cd frontend && npm run build`（`tsc --noEmit && vite build`） | `exit 0`，`111 modules transformed`，耗时 `3.15s`（产物：`dist/index.html` `1.35 kB`、`dist/assets/index-DnmAMlKd.css` `26.40 kB`、`dist/assets/index-CxJz5uKK.js` `770.99 kB`） |
+| 前端类型检查与构建 | `cd frontend && npm run build`（`tsc --noEmit && vite build`） | `exit 0`，`111 modules transformed`，耗时 `4.71s`（产物：`dist/index.html` `1.35 kB`、`dist/assets/index-hKxSdKZd.css` `32.75 kB`、`dist/assets/index-DrotPmOF.js` `777.81 kB`） |
 | 离线契约校验 | `python3 tests/test_contract.py` | `PASS`（校验 4 套预设磁盘 JSON Schema 与全部图层/深度图相对路径存在性） |
-| 后端接口回归 | `python3 tests/test_api.py` | `5/5 OK`（`8.456s`，覆盖 `test_presets`、`test_bad_book`、`test_input`、`test_generated`、`test_failures`） |
-| Vite 同源代理联调 | `127.0.0.1:5173` → `127.0.0.1:8000` | `GET /api/health` 返回 `200 {"status":"ok"}`；`GET /api/presets` 返回 `200`（含 `breath`、`harbor`、`mock_book`、`sunshower` 共 4 项）；`GET /api/presets/{breath,harbor,sunshower}` 均返回 `200` |
-| 缺密钥 `503` 回落 | 首页输入“最近赶作业压力很大，有点睡不着” | 真实触发 `POST /api/generate` 返回 `503 {"detail":"未配置云端生成 API Key，请检查 backend/.env"}`；前端自动匹配并加载 `breath`（《山谷慢慢呼吸》），保留 `V 0.30 · A 0.62` 并展示可关闭暖米色提示条，Canvas 像素方差 `1412.14`，零白屏、零 `pageerror` |
+| 后端接口回归 | `python3 tests/test_api.py` | `5/5 OK`（`7.248s`，覆盖 `test_presets`、`test_bad_book`、`test_input`、`test_generated`、`test_failures`） |
+| Vite 同源代理联调 | `127.0.0.1:5173` → `127.0.0.1:8000` | `GET /api/health`、`GET /api/presets`、`GET /api/presets/breath` 均返回 `200` |
+| 缺密钥 `503` 回落 | 首页输入情绪描述并提交 | 真实触发 `POST /api/generate` 返回 `503`；前端自动回落至《山谷慢慢呼吸》（Canvas 像素方差 `1405.39`）并展示可关闭暖米色提示条，零白屏、零 `pageerror` |
 
-#### WebGL 渲染、交互与多端视觉复核指标
+#### WebGL 渲染、第二轮交互与视觉复核指标
 
-- **几何与软渲染性能**：单页 `3 层 × 80×40 网格 = 9,963 顶点 / 19,200 三角面`，`150` 颗 GPU 情绪粒子；无硬件 GPU 的 SwiftShader 软渲染下实测 `5–6 FPS`（帧耗时 `164.8–190.0 ms`，含截图回读开销；常规硬件 GPU 可流畅高帧率运行）。
-- **参数透视一致性验证**：在 `VA = (0.88, 0.42)` 下，面板输出色温乘子 RGB `1.10, 0.95, 0.79`、柔光权重峰值 `0.342`、薄雾基准 `0.011`（峰值 `0.018`）、暗角 `0.246`、呼吸频角 `1.54 rad/s`、粒子形态 `光斑花瓣`（`morph = 1.00`，速率 `0.12×`，`α ≤ 0.49`），与 `shaders.ts` 及 `PopUpBookEngine.ts` 公式一致。
-- **桌面端 `1440×900` 全流程复核**：
-  - 首页连接状态显示 `服务已连接`，2D VA 画板与双滑块完整；
-  - 典藏页 3 套精选预设共 9 张分层封面图全部满足 `naturalWidth > 0`；
-  - 阅读页 `breath` 第 1 页（Canvas 像素方差 `1435.59`）翻至第 3 页（`V 0.21 · A 0.85` → `V 0.61 · A 0.39`，平均绝对像素差 `48.85`），冷蓝细雨平滑过渡为暖霞花瓣；指针视差产生明显位移（像素差 `9.37`）；滑块调节、疗愈音乐与旁白开关以及参数透视 4 张分层/深度缩略图均显示正常；
-  - 切换 `harbor`（第 1 页方差 `1582.22`，翻页像素差 `22.60`）与 `sunshower`（第 1 页方差 `1375.21`，翻页像素差 `28.47`）均正常。
-- **移动端 `375×812` 适配复核**：首页、典藏页与阅读页均满足 `document.documentElement.scrollWidth === 375 <= window.innerWidth`，零横向溢出；阅读页 Canvas 像素方差 `1403.30`。
-- **首轮排版复核与修正**：针对桌面端首页标题孤行与移动端 `0 / 500` 字数计数折行问题，已在 `styles.css` 调整 `.home-hero` 宽度、标题 `text-wrap: balance;` 及 `.char-count` 不换行后复测通过。
+- **渲染规格与参数透视**：真实读取 `WebGL 2`、画布物理像素 `682×426`、`DPR 1.00`，几何规格为 `3 层 × 80×40 网格 = 9,963 顶点 / 19,200 三角面`、`150` 颗 GPU 情绪粒子；无独显 SwiftShader 软渲染下约 `4–6 FPS`（帧耗时 `175.7–238.9 ms`，常规硬件 GPU 可流畅高帧率运行）。48 帧耗时纯 SVG 折线图（48 采样点）、2.5D Z-Depth 侧视剖面图 SVG 及当前页 4 张分层/深度缩略图均正常显示。
+- **情绪快照与新交互验证**：
+  - 3 组情绪对照快照按钮（`冷雨 · 低效价 0.15, 0.80` / `微光 · 过渡 0.50, 0.45` / `暖阳 · 花瓣 0.90, 0.35`）在桌面端同行等高显示，`冷雨` 与 `暖阳` 画面像素均值差 `22.97`；
+  - 舞台提示条自动淡出（`opacity: 0`）；`V 0.21, A 0.85` 时情绪画板圆点与左上角标无重叠（留白约 `10 px`）；
+  - 快捷键 `3` / `4` / `Space` / `R`（恢复本页 `V 0.61 · A 0.39`）均生效；自动放映开关与细进度条工作正常；疗愈音乐开关（含翻页卡纸音效路径）切换无报错。
+- **翻页、视差与多书切换**：`breath` 第 1→3 页平均绝对像素差 `48.23`，指针视差像素差 `9.84`；切换 `harbor`（第 1 页方差 `1493.49`，翻页像素差 `22.64`）与 `sunshower`（第 1 页方差 `1273.82`，翻页像素差 `27.43`）均正常。
+- **移动端 `375×812` 适配复核**：首页、典藏页与阅读页三页均满足 `document.documentElement.scrollWidth === 375 <= window.innerWidth`，零横向溢出；阅读页 Canvas 像素方差 `1413.55`。
+- **装帧与排版复核**：棉纸纤维肌理、水彩阅读晕染、精装封面书脊压痕、摊开立体书叠层纸边与中缝折痕、典藏页三列色带基准线齐平、透视面板 3 列快照同行与快捷键尾行排版均经复测通过。
 
 ### 5.2 本地运行与测试说明
 
@@ -478,6 +484,36 @@ sequenceDiagram
    ```
 
 4. **可选：开启云端故事与插画生成服务**
-   - 离线状态下无需任何密钥即可完整体验 3 套精选典藏绘本与自动匹配回落。
+   - 离线状态下无需任何密钥即可完整体验 3 套精选典藏绘本与离线绘本回落。
    - 如需启用实时生成，将 `backend/.env.example` 复制为本地 `backend/.env`（已被 `.gitignore` 忽略，严禁提交），填写兼容 `/chat/completions` 与 `/images/generations` 的 `LLM_API_KEY`、`LLM_BASE_URL`、`LLM_MODEL`、`IMAGE_API_KEY`、`IMAGE_BASE_URL`、`IMAGE_MODEL`；若生图接口返回临时 HTTPS 链接，还需在 `IMAGE_HOSTS` 中列出可信域名（逗号分隔）。
-   - 每次在线生成约发起 1 次分镜请求与 4 次生图请求，产物自动原子落盘至 `assets/generated/gen_<uuid>/`，不进入版本库亦不混入预设列表。
+   - 每次在线生成约发起 1 次分镜请求与 4 次生图请求，产物自动原子落盘至 `assets/generated/gen_{uuid}/`，不进入版本库亦不混入预设列表。
+
+---
+
+## 6. 工程实现中的关键权衡与调试记录
+
+开发和联调过程中遇到过几类比较典型的图形学与浏览器生命周期问题，下面记录最终保留下来的处理思路及背后的取舍。
+
+### 6.1 片元采样为何保留 `0.92` overscan
+
+在 `paperFragment` 里，最终纹理坐标写成 `coord = 0.5 + (st - 0.5 + pan) * crop * 0.92`。其中 `pan = view * 0.009`（最大 ±`0.009`），如果直接按 `1.0` 采样，当指针移到舞台边角或 `aspect` 与原图接近时，UV 会越过 `[0, 1]` 边界，Three.js 默认的 `ClampToEdgeWrapping` 就会把最外圈一列像素拉成条纹。把采样框向内收 8%（乘以 `0.92`）后，即使在 `crop = 1.0` 且指针拉满时，采样坐标也落在 `[0.0317, 0.9683]` 内（四边各留约 `3.2%` 安全余量）。代价是画面相当于放大了约 `1.087×`、裁掉最外缘一小圈，但由于插画构图主体居中、边缘多为底色或草木，实际观感比拉出边缘条纹干净得多。
+
+### 6.2 边缘深度位移为何要做 `0.12` `smoothstep` 衰减
+
+早期测试时直接把 `relief` 高度和 `viewOffset * p.z` 施加给全部顶点，结果 `PlaneGeometry(2, 2, 80, 40)` 最外圈的顶点跟着往画面内缩，书框四周露出了三角形缺口。后来在 `paperVertex` 顶部加了一道边界衰减：
+
+`edge = smoothstep(0.0, 0.12, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)))`
+
+并把它同时乘进浮雕位移 `h` 和视差斜切 `viewOffset * p.z * edge`。这样距离四边 `0.12` 以内的区域平滑钉死在 NDC 框边上，内部主体依然保持完整景深偏移，不用再靠额外边框去硬遮破缝。
+
+### 6.3 视差与情绪插值为何采用 `1 - exp(-k * dt)`
+
+如果每帧写死 `view.lerp(pointer, 0.1)`，在 `144 Hz` 显示器上响应速度会是 `60 Hz` 的两倍多，而在无独显软渲染（`5–6 FPS`）下又会显得发粘。`PopUpBookEngine.tick` 改成了与帧率无关的指数阻尼 `1 - Math.exp(-k * dt)`：视线跟随取 `k = 7`（半衰期 `ln(2)/7 ≈ 0.099 s`），情绪氛围插值取 `k = 4`（半衰期 `ln(2)/4 ≈ 0.173 s`）。同时把 `dt` 截断在 `0.08 s` 上限，避免浏览器切后台再切回时，一个巨大的 `dt` 让翻页和粒子位置瞬间跳变。
+
+### 6.4 React StrictMode 下为何必须显式 `dispose()` 与 `forceContextLoss()`
+
+React 19 开发态的 StrictMode 会刻意执行一次“挂载 → 卸载 → 重挂载”来暴露副作用泄漏。浏览器单页可同时持有的 WebGL 上下文数量是有限的（常见 Chromium 实现约 8–16 个），如果在清理函数里只删掉 `<canvas>` 节点而不回收显存，频繁切路由或热更新很快就会报上下文丢失并出现黑屏。因此在 `BookStage.tsx` 的清理函数中成对调用 `engine.stop()` 与 `engine.dispose()`；引擎内部则用 `this.disposed` 防重入，依次解绑 `ResizeObserver` 和指针监听、释放几何体/材质/纹理、执行 `renderer.dispose()` 与 `renderer.forceContextLoss()` 后再移除 DOM。同时挂载时不再重复调用 `loadBook()`（构造函数里已经调用过一次），减少一轮无效的纹理加载与销毁。
+
+### 6.5 `loadBook()` 为何要用局部 `cache` 闭包隔离异步纹理
+
+用户如果在弱网下连续快速切书，`THREE.TextureLoader.load()` 的回调顺序是不确定的。如果旧书的 PNG 在 `releasePages()` 执行之后才加载完成，回调若继续操作共享的 `this.textures` 或写进新书的 uniform，轻则造成已经 `clear()` 的贴图永远驻留显存，重则把上一本书的画面覆盖到当前页面。现在的做法是：每次 `releasePages()` 在释放完旧贴图后直接把 `this.textures` 指向一个全新的 `new Map()`，而 `loadBook()` 在启动时用局部变量 `const cache = this.textures` 捕获本批次引用。任何晚到的异步回调只要发现 `cache !== this.textures`，就当场执行 `loaded.dispose()` 自我回收，不会污染正在渲染的新绘本。
